@@ -1,163 +1,116 @@
-
+﻿
 <script setup>
-import { onMounted, onBeforeUnmount } from 'vue'
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useBookingStore } from '@/stores/booking'
+import * as paymentService from '@/services/paymentService'
 
-let legacyScripts = []
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+const bookingStore = useBookingStore()
+
+const loading = ref(false)
+const error = ref(null)
+const bookingCode = ref(route.params.bookingCode)
+const booking = ref(null)
 
 onMounted(() => {
-  const scripts = `
-    // Countdown Timer Simulation (14:48)
-    let totalSeconds = 14 * 60 + 48;
-    const timerElement = document.getElementById('payment-timer');
+  // Skip auth check untuk testing Midtrans
+  // if (!authStore.isLoggedIn) {
+  //   router.push('/login')
+  //   return
+  // }
 
-    const countdownInterval = setInterval(() => {
-      if (totalSeconds <= 0) {
-        clearInterval(countdownInterval);
-        if (timerElement) timerElement.innerText = "00:00 (Waktu Habis)";
-        return;
-      }
-
-      totalSeconds--;
-      const minutes = Math.floor(totalSeconds / 60);
-      const seconds = totalSeconds % 60;
-
-      if (timerElement) {
-        timerElement.innerText = \`\${minutes < 10 ? '0' : ''}\${minutes}:\${seconds < 10 ? '0' : ''}\${seconds}\`;
-      }
-    }, 1000);
-
-    // Payment Method Switching Logic
-    function switchMethod(method) {
-      const paneQris = document.getElementById('pane-qris');
-      const paneVa = document.getElementById('pane-va');
-      const paneRetail = document.getElementById('pane-retail');
-
-      const btnQris = document.getElementById('tab-btn-qris');
-      const btnVa = document.getElementById('tab-btn-va');
-      const btnRetail = document.getElementById('tab-btn-retail');
-
-      // Hide all panels
-      paneQris.classList.add('hidden');
-      paneVa.classList.add('hidden');
-      paneRetail.classList.add('hidden');
-
-      paneQris.classList.remove('flex');
-      paneVa.classList.remove('flex');
-      paneRetail.classList.remove('flex');
-
-      // Reset button states
-      [btnQris, btnVa, btnRetail].forEach(btn => {
-        btn.className = "flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low";
-      });
-
-      if (method === 'qris') {
-        paneQris.classList.remove('hidden');
-        paneQris.classList.add('flex');
-        btnQris.className = "flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all bg-primary-container text-on-primary shadow-sm";
-      } else if (method === 'va') {
-        paneVa.classList.remove('hidden');
-        paneVa.classList.add('flex');
-        btnVa.className = "flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all bg-primary-container text-on-primary shadow-sm";
-      } else if (method === 'retail') {
-        paneRetail.classList.remove('hidden');
-        paneRetail.classList.add('flex');
-        btnRetail.className = "flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all bg-primary-container text-on-primary shadow-sm";
-      }
+  // Try load booking from store first
+  const storedBooking = bookingStore.loadBooking()
+  if (storedBooking) {
+    booking.value = storedBooking
+  } else {
+    // Fallback to mock data for testing
+    booking.value = {
+      id: 1,
+      code: bookingCode.value || 'KPK-20241024-88492',
+      route: 'Merak → Bakauheni',
+      vessel: 'KMP Portlink III',
+      departureTime: '08:30 WIB',
+      arrivalTime: '10:30 WIB',
+      date: 'Kamis, 24 Oktober 2024',
+      passengers: [
+        { name: 'Budi Santoso', type: 'Dewasa' },
+        { name: 'Ratna Dewi', type: 'Dewasa' }
+      ],
+      vehicle: 'B 1842 KPL',
+      vehicleType: 'Golongan IVA',
+      baseFare: 448000,
+      insurance: 7000,
+      portFee: 24000,
+      tax: 4500,
+      totalPrice: 483500
     }
-
-    // Virtual Account Selection
-    function selectBank(bankName, vaNumber) {
-      const vaDisplay = document.getElementById('va-number-display');
-      const bankNameDisplay = document.getElementById('va-bank-name');
-
-      if (vaDisplay) vaDisplay.innerText = vaNumber;
-      if (bankNameDisplay) bankNameDisplay.innerText = bankName;
-
-      // Toggle styling on selector elements
-      const cards = document.querySelectorAll('.bank-option');
-
-      cards.forEach(card => {
-        const isSelected = card.innerText.includes(bankName);
-        const icon = card.querySelector('.check-icon');
-
-        if (isSelected) {
-          card.classList.remove('bg-surface-container-low');
-          card.classList.add('bg-surface-container', 'shadow-sm');
-
-          if (icon) {
-            icon.innerText = 'radio_button_checked';
-            icon.classList.remove('text-outline');
-            icon.classList.add('text-secondary');
-          }
-        } else {
-          card.classList.add('bg-surface-container-low');
-          card.classList.remove('bg-surface-container', 'shadow-sm');
-
-          if (icon) {
-            icon.innerText = 'radio_button_unchecked';
-            icon.classList.add('text-outline');
-            icon.classList.remove('text-secondary');
-          }
-        }
-      });
-    }
-
-    // Status check simulation button
-    function checkStatusBtn() {
-      const txt = document.getElementById('txt-status-check');
-      if (!txt) return;
-
-      txt.innerText = 'Memeriksa...';
-
-      setTimeout(() => {
-        txt.innerText = 'Menunggu Transaksi';
-
-        setTimeout(() => {
-          txt.innerText = 'Cek Status';
-        }, 2000);
-      }, 1200);
-    }
-
-    // Main verification action
-    function verifyPaymentSubmission() {
-      const btn = document.getElementById('btn-verify-main');
-
-      if (btn) {
-        btn.innerHTML = '<span class="material-symbols-outlined text-[20px] animate-spin">progress_activity</span><span>Memverifikasi Mutasi Bank...</span>';
-        btn.classList.add('opacity-80');
-      }
-
-      setTimeout(() => {
-        const modal = document.getElementById('payment-success-modal');
-        if (modal) modal.classList.remove('hidden');
-
-        if (btn) {
-          btn.innerHTML = '<span class="material-symbols-outlined text-[22px]">task_alt</span><span>Saya Sudah Membayar</span>';
-          btn.classList.remove('opacity-80');
-        }
-      }, 1800);
-    }
-
-    function closeSuccessModal() {
-      const modal = document.getElementById('payment-success-modal');
-      if (modal) modal.classList.add('hidden');
-    }
-  `
-
-  if (scripts.trim()) {
-    const script = document.createElement('script')
-    script.textContent = scripts
-    document.body.appendChild(script)
-    legacyScripts.push(script)
   }
+
+  loadMidtransSnap()
 })
 
-onBeforeUnmount(() => {
-  legacyScripts.forEach(script => script.remove())
-  legacyScripts = []
-})
+function loadMidtransSnap() {
+  const script = document.createElement('script')
+  script.src = 'https://app.sandbox.midtrans.com/snap/snap.js'
+  script.setAttribute('data-client-key', import.meta.env.VITE_MIDTRANS_CLIENT_KEY || 'Mid-client-DvgCWY_TNH2IELQL')
+  script.onload = () => console.log('Midtrans Snap loaded')
+  document.head.appendChild(script)
+}
+
+async function handlePayment() {
+  if (!booking.value?.id) {
+    error.value = 'Data booking tidak valid'
+    return
+  }
+
+  loading.value = true
+  error.value = null
+
+  try {
+    const res = await paymentService.createPayment(booking.value.id)
+    const snapToken = res.data.data.snapToken
+
+    if (!window.snap) {
+      throw new Error('Midtrans Snap not loaded')
+    }
+
+    window.snap.pay(snapToken, {
+      onSuccess: (result) => {
+        console.log('Payment success:', result)
+        bookingStore.clearBooking()
+        router.push('/riwayat')
+      },
+      onPending: (result) => {
+        console.log('Payment pending:', result)
+        alert('Pembayaran pending, silakan selesaikan pembayaran Anda')
+      },
+      onError: (result) => {
+        console.error('Payment error:', result)
+        error.value = 'Terjadi kesalahan saat pembayaran'
+      },
+      onClose: () => {
+        console.log('Payment popup closed')
+      }
+    })
+  } catch (err) {
+    console.error('Create payment error:', err)
+    if (err.response?.status === 401) {
+      alert('Sesi berakhir, silakan login ulang')
+      authStore.logout()
+      router.push('/login')
+    } else {
+      error.value = err.response?.data?.message || 'Gagal membuat pembayaran. Silakan coba lagi.'
+    }
+  } finally {
+    loading.value = false
+  }
+}
 </script>
-
 
 <template>
   <div class="legacy-page">
@@ -235,12 +188,12 @@ onBeforeUnmount(() => {
             <!-- Step Indicator -->
             <div class="flex items-center gap-2 sm:gap-4 bg-surface-container-lowest p-2 rounded-xl shadow-sm">
               <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-on-surface-variant">
-                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">✓</span>
+                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">âœ“</span>
                 <span class="hidden sm:inline font-label-md text-label-md">Rute &amp; Armada</span>
               </div>
               <div class="w-6 h-0.5 bg-surface-container-high"></div>
               <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-on-surface-variant">
-                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">✓</span>
+                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">âœ“</span>
                 <span class="hidden sm:inline font-label-md text-label-md">Data Manifest</span>
               </div>
               <div class="w-6 h-0.5 bg-secondary"></div>
@@ -291,329 +244,37 @@ onBeforeUnmount(() => {
 
         <!-- 2-Column Checkout Layout -->
         <div class="max-w-7xl mx-auto px-6 lg:px-margin w-full mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <!-- LEFT COLUMN: Payment Methods Selector & Instructions -->
+          <!-- LEFT COLUMN: Trust Badges & Policies -->
           <main class="lg:col-span-7 flex flex-col gap-6">
-            <!-- Payment Tabs Container -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-md p-6 sm:p-8 flex flex-col gap-6">
-              <div>
-                <span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Kanal Resmi Pembayaran</span>
-                <h2 class="font-headline-md text-headline-md text-primary mt-1">Pilih Metode Pembayaran</h2>
-                <p class="font-body-sm text-body-sm text-on-surface-variant">Transaksi diverifikasi otomatis secara real-time tanpa perlu unggah struk manual.</p>
+            <!-- Vessel Hero Card -->
+            <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden">
+              <div class="relative h-64 bg-cover bg-center" 
+                   style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBFK-IDJzpS95lBUShugSzhqx0gBOOToHNJ4OFgOofCJiyLIOzCmy2I_lYqEV5pSyYl4QeDline50gMOt8nCRHoG4DgxoB5L3g1Hq8Z0CAd6qkMcWR1xtPRWxzjmFTsWCAy85EFkHm1p_dvYUPyFvCyDINQNcNFXtr9cSWQyGdPp8rI4jcFYaHUmVhhwQqiWKerVtMzcFX79MvhSSjjsUh-B11AUObE570mP8q7chsA19S8lXb86XmY')">
+                <div class="absolute inset-0 bg-gradient-to-t from-primary/90 via-primary/40 to-transparent"></div>
+                <div class="absolute bottom-0 left-0 right-0 p-6 text-on-primary">
+                  <div class="flex items-center gap-2 mb-2">
+                    <span class="material-symbols-outlined text-[20px]">directions_boat</span>
+                    <span class="font-label-sm uppercase tracking-wider">KMP Portlink III</span>
+                  </div>
+                  <h2 class="font-headline-lg text-headline-lg mb-2">Merak → Bakauheni</h2>
+                  <p class="font-body-sm opacity-90">Dermaga Eksekutif • 2 Jam Penyeberangan Selat Sunda</p>
+                </div>
               </div>
-
-              <!-- Method Navigation Bar -->
-              <div class="flex items-center p-1.5 bg-surface-container rounded-xl gap-1 overflow-x-auto" id="payment-tabs" role="tablist">
-                <button class="flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all bg-primary-container text-on-primary shadow-sm" id="tab-btn-qris" onclick="switchMethod('qris')" role="tab" type="button">
-                  <span class="material-symbols-outlined text-[18px]">qr_code_scanner</span>
-                  <span>QRIS</span>
-                  <span class="w-2 h-2 rounded-full bg-secondary-container"></span>
-                </button>
-
-                <button class="flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low" id="tab-btn-va" onclick="switchMethod('va')" role="tab" type="button">
-                  <span class="material-symbols-outlined text-[18px]">account_balance</span>
-                  <span>Virtual Account</span>
-                </button>
-
-                <button class="flex-1 min-w-[130px] flex items-center justify-center gap-2 py-3 px-3 rounded-lg font-label-md text-label-md transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low" id="tab-btn-retail" onclick="switchMethod('retail')" role="tab" type="button">
-                  <span class="material-symbols-outlined text-[18px]">storefront</span>
-                  <span>Gerai Ritel</span>
-                </button>
+              
+              <div class="p-6 flex items-center justify-around bg-surface-container-low/40">
+                <div class="flex flex-col items-center">
+                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">speed</span>
+                  <span class="font-label-sm text-on-surface-variant">18 Knot</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">airline_seat_recline_extra</span>
+                  <span class="font-label-sm text-on-surface-variant">AC Eksekutif</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">restaurant</span>
+                  <span class="font-label-sm text-on-surface-variant">Kantin Kapal</span>
+                </div>
               </div>
-
-              <!-- TAB CONTENT 1: QRIS -->
-              <section aria-labelledby="tab-btn-qris" class="flex flex-col gap-6" id="pane-qris">
-                <div class="bg-surface-container-low rounded-xl p-5 flex flex-col items-center text-center gap-4">
-                  <div class="flex items-center justify-between w-full pb-3">
-                    <div class="flex items-center gap-2">
-                      <span class="font-headline-sm text-headline-sm text-primary font-bold tracking-tight">QRIS</span>
-                      <span class="font-label-sm text-label-sm bg-surface-container-high text-primary px-2 py-0.5 rounded">Standar BI &amp; ASPI</span>
-                    </div>
-                    <div class="flex items-center gap-1.5 text-on-surface-variant font-label-sm text-label-sm">
-                      <span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-ping"></span>
-                      <span>Aktif Terhubung</span>
-                    </div>
-                  </div>
-
-                  <!-- Dynamic QR Code Card -->
-                  <div class="bg-surface-container-lowest p-6 rounded-2xl shadow-md flex flex-col items-center gap-4 max-w-sm w-full">
-                    <div class="flex items-center justify-center gap-2 text-on-surface-variant font-label-sm text-label-sm">
-                      <span class="material-symbols-outlined text-[16px] text-secondary">verified</span>
-                      <span>NMID: ID1020038891283 - KapalKu ASDP</span>
-                    </div>
-
-                    <!-- Interactive Dynamic QR Code Vector Visual -->
-                    <div class="relative w-60 h-60 bg-surface-container-lowest rounded-xl flex items-center justify-center p-3 shadow-inner">
-                      <svg class="w-full h-full" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-                        <!-- QR Corner Finder 1 -->
-                        <rect fill="#001428" height="50" rx="6" width="50" x="10" y="10"></rect>
-                        <rect fill="#ffffff" height="30" rx="3" width="30" x="20" y="20"></rect>
-                        <rect fill="#001428" height="18" rx="2" width="18" x="26" y="26"></rect>
-
-                        <!-- QR Corner Finder 2 -->
-                        <rect fill="#001428" height="50" rx="6" width="50" x="140" y="10"></rect>
-                        <rect fill="#ffffff" height="30" rx="3" width="30" x="150" y="20"></rect>
-                        <rect fill="#001428" height="18" rx="2" width="18" x="156" y="26"></rect>
-
-                        <!-- QR Corner Finder 3 -->
-                        <rect fill="#001428" height="50" rx="6" width="50" x="10" y="140"></rect>
-                        <rect fill="#ffffff" height="30" rx="3" width="30" x="20" y="150"></rect>
-                        <rect fill="#001428" height="18" rx="2" width="18" x="26" y="156"></rect>
-
-                        <!-- QR Matrix Data Blocks -->
-                        <path
-                          d="M70,14 h10 v10 h-10 z M90,14 h8 v8 h-8 z M110,14 h12 v12 h-12 z M70,34 h16 v8 h-16 z M100,34 h8 v14 h-8 z M120,34 h8 v8 h-8 z M70,52 h24 v8 h-24 z M104,52 h14 v10 h-14 z M14,70 h14 v8 h-14 z M36,70 h8 v14 h-8 z M54,70 h8 v8 h-8 z M72,70 h18 v8 h-18 z M100,70 h10 v10 h-10 z M120,70 h20 v8 h-20 z M150,70 h10 v18 h-10 z M170,70 h16 v16 h-16 z M14,90 h8 v20 h-8 z M32,90 h18 v8 h-18 z M60,90 h22 v8 h-22 z M130,90 h14 v14 h-14 z M170,96 h16 v14 h-16 z M14,120 h16 v10 h-16 z M40,118 h12 v12 h-12 z M64,110 h16 v18 h-16 z M90,110 h24 v10 h-24 z M124,114 h14 v16 h-14 z M150,114 h20 v8 h-20 z M180,120 h10 v10 h-10 z M70,138 h12 v14 h-12 z M90,140 h14 v10 h-14 z M114,136 h16 v14 h-16 z M140,140 h8 v24 h-8 z M160,140 h14 v10 h-14 z M184,140 h8 v24 h-8 z M70,164 h24 v8 h-24 z M104,160 h10 v20 h-10 z M124,168 h26 v8 h-26 z M160,160 h12 v12 h-12 z M70,180 h14 v10 h-14 z M94,180 h18 v10 h-18 z M120,182 h20 v8 h-20 z M150,180 h18 v10 h-18 z M178,174 h14 v16 h-14 z"
-                          fill="#001428"
-                        ></path>
-
-                        <!-- Center Brand Emblem -->
-                        <circle cx="100" cy="100" fill="#ffffff" r="18"></circle>
-                        <circle cx="100" cy="100" fill="#006398" r="14"></circle>
-                        <path d="M94 103 C96 95, 104 95, 106 103 Z M93 105 L107 105 C105 108, 95 108, 93 105 Z" fill="#ffffff"></path>
-                      </svg>
-
-                      <!-- Scanning Line Animation -->
-                      <div class="absolute inset-x-2 h-0.5 bg-secondary-container shadow-[0_0_8px_#5bb8fe] animate-[bounce_2s_infinite]"></div>
-                    </div>
-
-                    <!-- Amount Lock Tag -->
-                    <div class="flex flex-col items-center">
-                      <span class="font-label-sm text-label-sm text-on-surface-variant">Nominal Tepat Terenkripsi</span>
-                      <span class="font-headline-md text-headline-md text-primary font-bold">Rp 483.500</span>
-                    </div>
-
-                    <!-- Quick Action Buttons -->
-                    <div class="grid grid-cols-2 gap-2 w-full pt-2">
-                      <button class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-label-md text-label-md transition-colors" onclick="alert('Mengunduh berkas QRIS KapalKu.png');" type="button">
-                        <span class="material-symbols-outlined text-[18px]">file_download</span>
-                        <span>Unduh QR</span>
-                      </button>
-
-                      <button class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary font-label-md text-label-md transition-colors" id="btn-status-check" onclick="checkStatusBtn()" type="button">
-                        <span class="material-symbols-outlined text-[18px]">sync</span>
-                        <span id="txt-status-check">Cek Status</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Supported Apps Logos Matrix -->
-                  <div class="w-full flex flex-col gap-2 pt-2">
-                    <span class="font-label-sm text-label-sm text-on-surface-variant">Dapat dibayar melalui semua aplikasi pembayaran berlogo QRIS:</span>
-                    <div class="flex flex-wrap items-center justify-center gap-2">
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">BCA Mobile</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">Livin' Mandiri</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">BRImo</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">GoPay</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">OVO</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">ShopeePay</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">DANA</span>
-                      <span class="px-2.5 py-1 bg-surface-container-lowest rounded-md font-label-sm text-label-sm text-primary shadow-sm font-semibold">LinkAja</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 3 Easy Steps Flow -->
-                <div class="flex flex-col gap-3">
-                  <span class="font-label-lg text-label-lg text-primary">Cara Pembayaran 3 Langkah Mudah:</span>
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div class="bg-surface-container-low p-3.5 rounded-xl flex items-start gap-3">
-                      <span class="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm shrink-0">1</span>
-                      <div class="flex flex-col">
-                        <span class="font-label-md text-label-md text-primary">Buka Aplikasi</span>
-                        <span class="font-body-sm text-body-sm text-on-surface-variant">Buka Mobile Banking atau E-Wallet pilihan Anda.</span>
-                      </div>
-                    </div>
-
-                    <div class="bg-surface-container-low p-3.5 rounded-xl flex items-start gap-3">
-                      <span class="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm shrink-0">2</span>
-                      <div class="flex flex-col">
-                        <span class="font-label-md text-label-md text-primary">Pindai / Scan QRIS</span>
-                        <span class="font-body-sm text-body-sm text-on-surface-variant">Arahkan kamera ke kode QR atau unggah screenshot QR.</span>
-                      </div>
-                    </div>
-
-                    <div class="bg-surface-container-low p-3.5 rounded-xl flex items-start gap-3">
-                      <span class="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm shrink-0">3</span>
-                      <div class="flex flex-col">
-                        <span class="font-label-md text-label-md text-primary">Konfirmasi &amp; PIN</span>
-                        <span class="font-body-sm text-body-sm text-on-surface-variant">Pastikan nominal Rp 483.500 dan masukkan PIN Anda.</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <!-- TAB CONTENT 2: VIRTUAL ACCOUNT -->
-              <section aria-labelledby="tab-btn-va" class="hidden flex-col gap-6" id="pane-va">
-                <div class="flex flex-col gap-3">
-                  <span class="font-label-md text-label-md text-on-surface-variant">Pilih Bank Penerbit Virtual Account:</span>
-
-                  <!-- Bank List Radios -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="bank-selector">
-                    <div class="bank-option p-4 rounded-xl bg-surface-container cursor-pointer flex items-center justify-between shadow-sm transition-all" onclick="selectBank('BCA', '80777 08129849201')">
-                      <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center font-bold text-secondary font-headline-sm">BCA</div>
-                        <div class="flex flex-col">
-                          <span class="font-label-lg text-label-lg text-primary">BCA Virtual Account</span>
-                          <span class="font-label-sm text-label-sm text-on-tertiary-container">Verifikasi &lt; 30 Detik</span>
-                        </div>
-                      </div>
-                      <span class="material-symbols-outlined text-secondary check-icon">radio_button_checked</span>
-                    </div>
-
-                    <div class="bank-option p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer flex items-center justify-between transition-all" onclick="selectBank('Mandiri', '89022 08129849201')">
-                      <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center font-bold text-primary font-headline-sm">MDR</div>
-                        <div class="flex flex-col">
-                          <span class="font-label-lg text-label-lg text-primary">Mandiri Livin' VA</span>
-                          <span class="font-label-sm text-label-sm text-on-surface-variant">Otomatis Terverifikasi</span>
-                        </div>
-                      </div>
-                      <span class="material-symbols-outlined text-outline check-icon">radio_button_unchecked</span>
-                    </div>
-
-                    <div class="bank-option p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer flex items-center justify-between transition-all" onclick="selectBank('BRI', '12888 08129849201')">
-                      <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center font-bold text-secondary font-headline-sm">BRI</div>
-                        <div class="flex flex-col">
-                          <span class="font-label-lg text-label-lg text-primary">BRI BRIVA</span>
-                          <span class="font-label-sm text-label-sm text-on-surface-variant">Otomatis Terverifikasi</span>
-                        </div>
-                      </div>
-                      <span class="material-symbols-outlined text-outline check-icon">radio_button_unchecked</span>
-                    </div>
-
-                    <div class="bank-option p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer flex items-center justify-between transition-all" onclick="selectBank('BNI', '98888 08129849201')">
-                      <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center font-bold text-primary font-headline-sm">BNI</div>
-                        <div class="flex flex-col">
-                          <span class="font-label-lg text-label-lg text-primary">BNI Virtual Account</span>
-                          <span class="font-label-sm text-label-sm text-on-surface-variant">Otomatis Terverifikasi</span>
-                        </div>
-                      </div>
-                      <span class="material-symbols-outlined text-outline check-icon">radio_button_unchecked</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- VA Details Card -->
-                <div class="p-5 rounded-2xl bg-surface-container-low flex flex-col gap-4">
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3">
-                    <div>
-                      <span class="font-label-sm text-label-sm text-on-surface-variant block">
-                        Nomor Virtual Account (<span id="va-bank-name">BCA</span>)
-                      </span>
-                      <span class="font-headline-md text-headline-md text-primary font-mono tracking-wider font-bold" id="va-number-display">80777 08129849201</span>
-                    </div>
-
-                    <button class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors self-start sm:self-center shadow-sm" onclick="navigator.clipboard.writeText('8077708129849201'); alert('Nomor Virtual Account disalin!');" type="button">
-                      <span class="material-symbols-outlined text-[18px]">content_copy</span>
-                      <span>Salin Nomor VA</span>
-                    </button>
-                  </div>
-
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3">
-                    <div>
-                      <span class="font-label-sm text-label-sm text-on-surface-variant block">Total Nominal Transfer</span>
-                      <span class="font-headline-sm text-headline-sm text-primary font-bold">Rp 483.500</span>
-                    </div>
-                    <button class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container text-primary font-label-md text-label-md hover:bg-surface-container-high transition-colors self-start sm:self-center" onclick="navigator.clipboard.writeText('483500'); alert('Nominal Rp 483.500 disalin!');" type="button">
-                      <span class="material-symbols-outlined text-[18px]">content_copy</span>
-                      <span>Salin Nominal</span>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Accordion Payment Guide -->
-                <div class="flex flex-col gap-2">
-                  <span class="font-label-lg text-label-lg text-primary">Panduan Pembayaran Virtual Account:</span>
-
-                  <details class="group bg-surface-container-low rounded-xl overflow-hidden p-4">
-                    <summary class="flex items-center justify-between cursor-pointer list-none font-label-md text-label-md text-primary">
-                      <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-secondary text-[20px]">phone_android</span>
-                        <span>Petunjuk via Mobile Banking (BCA / Mandiri / BRI / BNI)</span>
-                      </div>
-                      <span class="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                    </summary>
-
-                    <div class="mt-3 pt-3 flex flex-col gap-2 font-body-sm text-body-sm text-on-surface-variant">
-                      <p>1. Login ke aplikasi m-Banking Anda.</p>
-                      <p>2. Pilih menu <strong>Transfer</strong> ➔ <strong>Virtual Account</strong>.</p>
-                      <p>3. Masukkan nomor Virtual Account di atas.</p>
-                      <p>4. Validasi nama penerima: <strong>KapalKu - Budi Santoso</strong> dan nominal bayar <strong>Rp 483.500</strong>.</p>
-                      <p>5. Masukkan PIN transaksi dan simpan struk bukti transfer.</p>
-                    </div>
-                  </details>
-
-                  <details class="group bg-surface-container-low rounded-xl overflow-hidden p-4">
-                    <summary class="flex items-center justify-between cursor-pointer list-none font-label-md text-label-md text-primary">
-                      <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-secondary text-[20px]">local_atm</span>
-                        <span>Petunjuk via Mesin ATM</span>
-                      </div>
-                      <span class="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                    </summary>
-
-                    <div class="mt-3 pt-3 flex flex-col gap-2 font-body-sm text-body-sm text-on-surface-variant">
-                      <p>1. Masukkan kartu ATM dan 6 digit PIN.</p>
-                      <p>2. Pilih menu <strong>Transaksi Lainnya</strong> ➔ <strong>Pembayaran / Transfer VA</strong>.</p>
-                      <p>3. Masukkan kode Virtual Account.</p>
-                      <p>4. Konfirmasi data tiket KMP Portlink III dan selesaikan transaksi.</p>
-                    </div>
-                  </details>
-
-                  <details class="group bg-surface-container-low rounded-xl overflow-hidden p-4">
-                    <summary class="flex items-center justify-between cursor-pointer list-none font-label-md text-label-md text-primary">
-                      <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-secondary text-[20px]">laptop_mac</span>
-                        <span>Petunjuk via Internet Banking</span>
-                      </div>
-                      <span class="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                    </summary>
-
-                    <div class="mt-3 pt-3 flex flex-col gap-2 font-body-sm text-body-sm text-on-surface-variant">
-                      <p>1. Masuk ke situs portal Internet Banking perbankan Anda.</p>
-                      <p>2. Pilih menu Pembayaran Tagihan ➔ Virtual Account.</p>
-                      <p>3. Isi nomor VA dan token otentikasi transaksi.</p>
-                    </div>
-                  </details>
-                </div>
-              </section>
-
-              <!-- TAB CONTENT 3: GERAI RITEL -->
-              <section aria-labelledby="tab-btn-retail" class="hidden flex-col gap-6" id="pane-retail">
-                <div class="bg-surface-container-low rounded-xl p-5 flex flex-col gap-4">
-                  <div class="flex items-center justify-between">
-                    <span class="font-headline-sm text-headline-sm text-primary">Gerai Ritel &amp; Loket Pelabuhan</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-secondary-container font-label-sm text-label-sm">Bayar Tunai / Non-Tunai</span>
-                  </div>
-
-                  <p class="font-body-sm text-body-sm text-on-surface-variant">
-                    Tunjukkan kode bayar berikut ke kasir Indomaret, Alfamart, atau Loket Resmi Pelabuhan ASDP sebelum batas waktu pelunasan berakhir.
-                  </p>
-
-                  <div class="bg-surface-container-lowest p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
-                    <div class="flex flex-col">
-                      <span class="font-label-sm text-label-sm text-on-surface-variant">Kode Pembayaran Ritel (Alfamart / Indomaret)</span>
-                      <span class="font-headline-md text-headline-md text-primary font-mono font-bold tracking-wider">KPK-M77-9042</span>
-                    </div>
-
-                    <button class="px-3.5 py-2 rounded-lg bg-surface-container text-primary font-label-md text-label-md hover:bg-surface-container-high transition-colors" onclick="navigator.clipboard.writeText('KPK-M77-9042'); alert('Kode Gerai Ritel disalin!');" type="button">
-                      Salin Kode
-                    </button>
-                  </div>
-
-                  <div class="flex flex-col gap-2 pt-2">
-                    <span class="font-label-md text-label-md text-primary">Langkah di Kasir Gerai:</span>
-                    <ul class="flex flex-col gap-1.5 font-body-sm text-body-sm text-on-surface-variant list-disc pl-5">
-                      <li>Sampaikan ke kasir untuk melakukan pembayaran merchant <strong>KapalKu ASDP</strong>.</li>
-                      <li>Sebutkan kode pembayaran <strong>KPK-M77-9042</strong> dan nama pemesan (Budi Santoso).</li>
-                      <li>Lakukan pembayaran nominal Rp 483.500 (biaya admin ritel Rp 2.500 dibayarkan terpisah ke kasir).</li>
-                      <li>Simpan struk transaksi kasir sebagai bukti sah e-tiket cadangan.</li>
-                    </ul>
-                  </div>
-                </div>
-              </section>
             </div>
 
             <!-- Trust Badges & Policies -->
@@ -675,7 +336,7 @@ onBeforeUnmount(() => {
                   </div>
 
                   <div class="flex flex-col items-center px-2">
-                    <span class="font-label-sm text-label-sm text-secondary">± 2 Jam Layar</span>
+                    <span class="font-label-sm text-label-sm text-secondary">Â± 2 Jam Layar</span>
                     <div class="flex items-center gap-1 w-20 justify-center">
                       <span class="w-2 h-2 rounded-full bg-secondary"></span>
                       <span class="h-0.5 w-full bg-secondary"></span>
@@ -710,7 +371,7 @@ onBeforeUnmount(() => {
                     <span class="material-symbols-outlined text-[20px] text-on-surface-variant">directions_car</span>
                     <div class="flex flex-col">
                       <span class="font-label-md text-label-md text-primary">Kendaraan Golongan IVA</span>
-                      <span class="font-body-sm text-body-sm text-on-surface-variant">Mobil Penumpang ≤ 5m</span>
+                      <span class="font-body-sm text-body-sm text-on-surface-variant">Mobil Penumpang â‰¤ 5m</span>
                     </div>
                   </div>
                   <span class="px-2.5 py-1 rounded bg-surface-container font-mono font-bold text-label-md text-primary">B 1842 KPL</span>
@@ -759,14 +420,20 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <!-- Primary Verification CTA Button -->
-              <button class="w-full py-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm hover:bg-inverse-surface shadow-md flex items-center justify-center gap-2 transition-all" id="btn-verify-main" onclick="verifyPaymentSubmission()" type="button">
-                <span class="material-symbols-outlined text-[22px]">task_alt</span>
-                <span>Saya Sudah Membayar</span>
+              <!-- Primary Payment CTA Button -->
+              <button 
+                @click="handlePayment" 
+                :disabled="loading"
+                class="w-full py-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm hover:bg-inverse-surface shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-50" 
+                type="button">
+                <span v-if="!loading" class="material-symbols-outlined text-[22px]">payment</span>
+                <span v-if="loading" class="material-symbols-outlined text-[22px] animate-spin">progress_activity</span>
+                <span>{{ loading ? 'Memproses...' : 'Bayar Sekarang' }}</span>
               </button>
 
+              <p v-if="error" class="font-label-sm text-label-sm text-error text-center">{{ error }}</p>
               <p class="font-label-sm text-label-sm text-on-surface-variant text-center">
-                Klik tombol di atas untuk sinkronisasi seketika manifest tiket pelabuhan jika notifikasi e-tiket belum masuk ke ponsel Anda.
+                Klik tombol di atas untuk membuka halaman pembayaran Midtrans dan pilih metode pembayaran Anda.
               </p>
 
               <!-- Visual Vessel Cardlet Snapshot -->
@@ -930,7 +597,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 font-body-sm text-body-sm text-on-primary-container">
-          <p>© 2025 PT Pelayaran Digital KapalKu. Seluruh Hak Cipta Dilindungi Undang-Undang.</p>
+          <p>Â© 2025 PT Pelayaran Digital KapalKu. Seluruh Hak Cipta Dilindungi Undang-Undang.</p>
           <div class="flex items-center gap-6">
             <a class="hover:text-on-primary transition-colors" data-path="syarat-dan-ketentuan" href="/beranda-pencarian-tiket-kapal#syarat">
               Syarat &amp; Ketentuan Penyeberangan
@@ -974,3 +641,4 @@ onBeforeUnmount(() => {
   display: none;
 }
 </style>
+

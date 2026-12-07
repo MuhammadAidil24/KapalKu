@@ -35,7 +35,7 @@ async function main() {
   });
 
   // Buat jadwal
-  await prisma.schedule.create({
+  const schedule1 = await prisma.schedule.create({
     data: {
       shipId: ship1.id,
       routeId: route1.id,
@@ -46,6 +46,34 @@ async function main() {
       quotaEkonomi: 100,
       quotaVip: 20,
       cargoCapacityKg: 5000,
+    },
+  });
+
+  // Buat user test untuk booking
+  const testUser = await prisma.user.upsert({
+    where: { email: "test@kapalku.com" },
+    update: {},
+    create: {
+      name: "Budi Santoso",
+      email: "test@kapalku.com",
+      password: await bcrypt.hash("test123", 10),
+      role: "USER",
+    },
+  });
+
+  // Buat booking test untuk payment testing
+  await prisma.booking.upsert({
+    where: { id: 1 },
+    update: {},
+    create: {
+      id: 1,
+      code: "KPK-20241024-88492",
+      userId: testUser.id,
+      scheduleId: schedule1.id,
+      type: "PENUMPANG", // Fixed: Use correct enum value from schema
+      totalPrice: 483500,
+      status: "PENDING",
+      expiredAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours from now
     },
   });
 

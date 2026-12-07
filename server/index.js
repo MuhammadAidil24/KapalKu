@@ -11,5 +11,6 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", require("./src/modules/auth/auth.routes"));
+app.use("/api/payments", require("./src/modules/payment/payment.routes"));
 
 app.listen(3000, () => console.log("Server jalan di http://localhost:3000"));

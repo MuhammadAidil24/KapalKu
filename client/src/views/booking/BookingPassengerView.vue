@@ -1,6 +1,53 @@
 
 <script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useBookingStore } from '@/stores/booking'
 import { onMounted, onBeforeUnmount } from 'vue'
+import api from '@/services/api'
+
+const router = useRouter()
+const authStore = useAuthStore()
+const bookingStore = useBookingStore()
+
+const loading = ref(false)
+const error = ref(null)
+
+async function goToPayment() {
+  loading.value = true
+  error.value = null
+
+  try {
+    // Mock booking untuk testing Midtrans (skip API call)
+    const mockBooking = {
+      id: 1,
+      code: 'KPK-' + Date.now(),
+      type: 'PASSENGER',
+      totalPrice: 483500,
+      scheduleId: 1,
+      status: 'PENDING',
+      route: 'Merak → Bakauheni',
+      vessel: 'KMP Portlink III',
+      departureTime: '08:30 WIB',
+      arrivalTime: '10:30 WIB',
+      date: 'Kamis, 24 Oktober 2024'
+    }
+    
+    // Save to store untuk payment page
+    bookingStore.saveBooking(mockBooking)
+    
+    // Navigate langsung ke payment
+    router.push(`/pembayaran/${mockBooking.code}`)
+
+  } catch (err) {
+    console.error('Error:', err)
+    error.value = 'Terjadi kesalahan. Silakan coba lagi.'
+    alert(error.value)
+  } finally {
+    loading.value = false
+  }
+}
 
 let legacyScripts = []
 
@@ -975,11 +1022,16 @@ onBeforeUnmount(() => {
 
                 <!-- Book Now / Payment CTA Button -->
                 <button
-                  class="w-full h-12 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-on-primary font-headline-sm text-headline-sm font-bold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-[0.99]"
+                  @click="goToPayment"
+                  :disabled="loading"
+                  class="w-full h-12 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-on-primary font-headline-sm text-headline-sm font-bold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
                   type="button"
                 >
-                  <span>Lanjut ke Pembayaran</span>
-                  <span class="material-symbols-outlined text-[20px]">
+                  <span v-if="loading" class="material-symbols-outlined text-[20px] animate-spin">
+                    progress_activity
+                  </span>
+                  <span>{{ loading ? 'Memproses...' : 'Lanjut ke Pembayaran' }}</span>
+                  <span v-if="!loading" class="material-symbols-outlined text-[20px]">
                     arrow_forward
                   </span>
                 </button>
