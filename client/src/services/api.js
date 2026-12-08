@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: 'http://localhost:3000/api',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -15,6 +15,19 @@ api.interceptors.request.use((config) => {
   }
   return config
 })
+
+// Kalau token kadaluarsa, kembali ke halaman login
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401 && location.pathname !== '/login') {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      location.href = '/login'
+    }
+    return Promise.reject(err)
+  },
+)
 
 // Auth
 export const auth = {

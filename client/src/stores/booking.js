@@ -5,6 +5,7 @@ import { bookings as bookingsApi } from '@/services/api'
 export const useBookingStore = defineStore('booking', () => {
   const bookings = ref([])
   const currentBooking = ref(null)
+  const tempBooking = ref(null)
   const loading = ref(false)
   const error = ref(null)
 
@@ -83,9 +84,28 @@ export const useBookingStore = defineStore('booking', () => {
     }
   }
 
+  function saveBooking(data) {
+    tempBooking.value = data
+    localStorage.setItem('tempBooking', JSON.stringify(data))
+  }
+
+  function loadBooking() {
+    const stored = localStorage.getItem('tempBooking')
+    if (stored) {
+      tempBooking.value = JSON.parse(stored)
+    }
+    return tempBooking.value
+  }
+
+  function clearBooking() {
+    tempBooking.value = null
+    localStorage.removeItem('tempBooking')
+  }
+
   return {
     bookings,
     currentBooking,
+    tempBooking,
     loading,
     error,
     createPassengerBooking,
@@ -93,5 +113,8 @@ export const useBookingStore = defineStore('booking', () => {
     fetchMyBookings,
     fetchBookingByCode,
     cancelBooking,
+    saveBooking,
+    loadBooking,
+    clearBooking,
   }
 })

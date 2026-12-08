@@ -11,7 +11,11 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", require("./src/modules/auth/auth.routes"));
+
 app.use("/api/bookings", require("./src/modules/booking/booking.routes"));
+
+app.use("/api/payments", require("./src/modules/payment/payment.routes"));
+
 
 const { startExpireJob } = require("./src/jobs/expireBookings");
 
