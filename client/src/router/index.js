@@ -29,12 +29,12 @@ const router = createRouter({
 
     // Booking
     {
-      path: '/booking/penumpang',
+      path: '/booking/penumpang/:scheduleId',
       name: 'booking-passenger',
       component: () => import('@/views/booking/BookingPassengerView.vue'),
     },
     {
-      path: '/booking/barang',
+      path: '/booking/barang/:scheduleId',
       name: 'booking-cargo',
       component: () => import('@/views/booking/BookingCargoView.vue'),
     },
