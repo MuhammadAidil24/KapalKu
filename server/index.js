@@ -1,13 +1,16 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 app.use(express.json());
 
-app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: 'Server jalan!' });
+app.get("/api/health", (req, res) => {
+  res.json({ success: true, message: "Server jalan!" });
 });
 
-app.listen(3000, () => console.log('Server jalan di http://localhost:3000'));
+app.use("/api/auth", require("./src/modules/auth/auth.routes"));
+app.use("/api", require("./src/modules/schedule/schedule.routes"));
+
+app.listen(3000, () => console.log("Server jalan di http://localhost:3000"));
