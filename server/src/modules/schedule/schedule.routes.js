@@ -1,0 +1,26 @@
+const router = require("express").Router();
+const c = require("./schedule.controller");
+const { authenticate, authorize } = require("../../middlewares/auth");
+
+// Publik
+router.get("/schedules", c.search);
+router.get("/schedules/:id", c.detail);
+router.get("/ports", c.port.list);
+router.get("/routes", c.route.list);
+
+// Khusus admin
+const admin = [authenticate, authorize("ADMIN")];
+for (const [path, h] of [
+  ["ports", c.port],
+  ["ships", c.ship],
+  ["routes", c.route],
+  ["schedules", c.schedule],
+]) {
+  router.post(`/admin/${path}`, admin, h.create);
+  router.put(`/admin/${path}/:id`, admin, h.update);
+  router.delete(`/admin/${path}/:id`, admin, h.remove);
+}
+router.get("/admin/ships", admin, c.ship.list);
+router.patch("/admin/schedules/:id/status", admin, c.updateStatus);
+
+module.exports = router;
