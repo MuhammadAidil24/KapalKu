@@ -5,22 +5,51 @@ const sukses = (res, data, code = 200) =>
 const gagal = (res, msg, code = 400) =>
   res.status(code).json({ success: false, message: msg });
 
-// GET /api/schedules?origin=&destination=&date=YYYY-MM-DD
+// Ubah query string jadi id angka; hasilnya null kalau bukan bilangan bulat positif
+const toId = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+// GET /api/schedules?origin=&destination=&date=YYYY-MM-DD&type=PENUMPANG|BARANG
+// Hanya menampilkan jadwal yang masih bisa dipesan
 exports.search = async (req, res) => {
   try {
-    const { origin, destination, date } = req.query;
-    const where = {};
+    const { origin, destination, date, type = "PENUMPANG" } = req.query;
+    const now = new Date();
+
+    const where = {
+      status: { notIn: ["CANCELLED", "DEPARTED"] }, // buang yang batal / sudah berangkat
+      departureAt: { gt: now }, // buang yang jamnya sudah lewat
+    };
+
+    // Kuota yang dicek tergantung jenis pemesanan
+    if (type === "PENUMPANG") where.availableSeats = { gt: 0 };
+    else if (type === "BARANG") where.availableCargoKg = { gt: 0 };
+    else return gagal(res, "type harus PENUMPANG atau BARANG");
+
     if (origin || destination) {
       where.route = {};
-      if (origin) where.route.originPortId = Number(origin);
-      if (destination) where.route.destPortId = Number(destination);
+      if (origin) {
+        const id = toId(origin);
+        if (!id) return gagal(res, "origin harus berupa id pelabuhan");
+        where.route.originPortId = id;
+      }
+      if (destination) {
+        const id = toId(destination);
+        if (!id) return gagal(res, "destination harus berupa id pelabuhan");
+        where.route.destPortId = id;
+      }
     }
+
     if (date) {
-      where.departureAt = {
-        gte: new Date(`${date}T00:00:00+07:00`),
-        lte: new Date(`${date}T23:59:59+07:00`),
-      };
+      const awal = new Date(`${date}T00:00:00+07:00`);
+      const akhir = new Date(`${date}T23:59:59.999+07:00`);
+      if (isNaN(awal)) return gagal(res, "Format date harus YYYY-MM-DD");
+      // Kalau tanggalnya hari ini, mulai dari jam sekarang, bukan dari 00:00
+      where.departureAt = { gte: awal > now ? awal : now, lte: akhir };
     }
+
     const data = await prisma.schedule.findMany({
       where,
       orderBy: { departureAt: "asc" },
