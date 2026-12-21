@@ -147,3 +147,40 @@ exports.updateStatus = async (req, res) => {
     gagal(res, "Jadwal tidak ditemukan", 404);
   }
 };
+
+// --- Petugas ---
+// GET /api/petugas/schedules/today?date=YYYY-MM-DD (date opsional, default hari ini WIB)
+// Daftar jadwal 1 hari untuk keperluan check-in di pelabuhan
+exports.todayForPetugas = async (req, res) => {
+  try {
+    // "en-CA" menghasilkan format YYYY-MM-DD, dihitung di zona waktu WIB
+    const hariIni = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Jakarta",
+    });
+    const date = req.query.date || hariIni;
+    const awal = new Date(`${date}T00:00:00+07:00`);
+    const akhir = new Date(`${date}T23:59:59.999+07:00`);
+    if (isNaN(awal)) return gagal(res, "Format date harus YYYY-MM-DD");
+
+    const data = await prisma.schedule.findMany({
+      where: {
+        departureAt: { gte: awal, lte: akhir },
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { departureAt: "asc" },
+      include: {
+        ship: true,
+        route: { include: { origin: true, destination: true } },
+        // jumlah booking yang sudah bayar / sudah check-in
+        _count: {
+          select: {
+            bookings: { where: { status: { in: ["PAID", "CHECKED_IN"] } } },
+          },
+        },
+      },
+    });
+    sukses(res, { date, schedules: data });
+  } catch (e) {
+    gagal(res, e.message, 500);
+  }
+};
