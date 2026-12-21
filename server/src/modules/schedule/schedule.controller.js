@@ -66,15 +66,21 @@ exports.search = async (req, res) => {
 
 // GET /api/schedules/:id
 exports.detail = async (req, res) => {
-  const s = await prisma.schedule.findUnique({
-    where: { id: Number(req.params.id) },
-    include: {
-      ship: true,
-      route: { include: { origin: true, destination: true } },
-    },
-  });
-  if (!s) return gagal(res, "Jadwal tidak ditemukan", 404);
-  sukses(res, s);
+  try {
+    const id = toId(req.params.id);
+    if (!id) return gagal(res, "id jadwal harus berupa angka");
+    const s = await prisma.schedule.findUnique({
+      where: { id },
+      include: {
+        ship: true,
+        route: { include: { origin: true, destination: true } },
+      },
+    });
+    if (!s) return gagal(res, "Jadwal tidak ditemukan", 404);
+    sukses(res, s);
+  } catch (e) {
+    gagal(res, e.message, 500);
+  }
 };
 
 // --- Data master (ADMIN) ---
@@ -122,13 +128,66 @@ exports.route = crud("route", [
   "durationMinutes",
   "basePrice",
 ]);
-exports.schedule = crud("schedule", [
-  "shipId",
-  "routeId",
-  "departureAt",
-  "arrivalAt",
-  "availableSeats",
-]);
+
+// Jadwal pakai create khusus (createSchedule di bawah), sisanya tetap dari crud
+exports.schedule = {
+  ...crud("schedule", []),
+  create: createSchedule,
+};
+
+// POST /api/admin/schedules
+// availableSeats & availableCargoKg boleh dikosongkan -> otomatis ikut kapasitas kapal
+async function createSchedule(req, res) {
+  const kosong = (v) => v === undefined || v === null || v === "";
+  try {
+    const { shipId, routeId, departureAt, arrivalAt } = req.body;
+    const kurang = ["shipId", "routeId", "departureAt", "arrivalAt"].filter(
+      (f) => kosong(req.body[f]),
+    );
+    if (kurang.length) return gagal(res, `Field wajib: ${kurang.join(", ")}`);
+
+    const dep = new Date(departureAt);
+    const arr = new Date(arrivalAt);
+    if (isNaN(dep) || isNaN(arr))
+      return gagal(res, "Format tanggal tidak valid");
+    if (arr <= dep) return gagal(res, "arrivalAt harus setelah departureAt");
+
+    const ship = await prisma.ship.findUnique({
+      where: { id: toId(shipId) ?? 0 },
+    });
+    if (!ship) return gagal(res, "Kapal tidak ditemukan", 404);
+    const route = await prisma.route.findUnique({
+      where: { id: toId(routeId) ?? 0 },
+    });
+    if (!route) return gagal(res, "Rute tidak ditemukan", 404);
+
+    // Kalau tidak diisi, kuota = kapasitas penuh kapal
+    const seats = kosong(req.body.availableSeats)
+      ? ship.seatCapacity
+      : Number(req.body.availableSeats);
+    const cargo = kosong(req.body.availableCargoKg)
+      ? ship.cargoCapacityKg
+      : Number(req.body.availableCargoKg);
+    if (!Number.isInteger(seats) || seats < 0 || seats > ship.seatCapacity)
+      return gagal(res, `availableSeats harus 0 - ${ship.seatCapacity}`);
+    if (!Number.isInteger(cargo) || cargo < 0 || cargo > ship.cargoCapacityKg)
+      return gagal(res, `availableCargoKg harus 0 - ${ship.cargoCapacityKg}`);
+
+    const data = await prisma.schedule.create({
+      data: {
+        shipId: ship.id,
+        routeId: route.id,
+        departureAt: dep,
+        arrivalAt: arr,
+        availableSeats: seats,
+        availableCargoKg: cargo,
+      },
+    });
+    sukses(res, data, 201);
+  } catch (e) {
+    gagal(res, e.message, 500);
+  }
+}
 
 // PATCH /api/admin/schedules/:id/status
 exports.updateStatus = async (req, res) => {
