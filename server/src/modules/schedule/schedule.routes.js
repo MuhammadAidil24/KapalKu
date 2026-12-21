@@ -20,7 +20,19 @@ for (const [path, h] of [
   router.put(`/admin/${path}/:id`, admin, h.update);
   router.delete(`/admin/${path}/:id`, admin, h.remove);
 }
+
 router.get("/admin/ships", admin, c.ship.list);
+router.get("/admin/schedules", admin, c.adminList);
 router.patch("/admin/schedules/:id/status", admin, c.updateStatus);
+
+// Khusus petugas
+router.get(
+  "/petugas/schedules/today",
+  authenticate,
+  authorize("PETUGAS"),
+  c.todayForPetugas,
+);
+
+module.exports = router;
 
 module.exports = router;
