@@ -22,6 +22,7 @@ for (const [path, h] of [
 }
 
 router.get("/admin/ships", admin, c.ship.list);
+router.get("/admin/schedules", admin, c.adminList);
 router.patch("/admin/schedules/:id/status", admin, c.updateStatus);
 
 // Khusus petugas

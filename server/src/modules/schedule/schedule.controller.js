@@ -184,3 +184,48 @@ exports.todayForPetugas = async (req, res) => {
     gagal(res, e.message, 500);
   }
 };
+
+// --- Admin ---
+// GET /api/admin/schedules?page=1&limit=10&status=ON_TIME&routeId=1
+// Semua jadwal (termasuk yang batal / sudah lewat), dengan pagination
+exports.adminList = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
+    const { status, routeId } = req.query;
+
+    const where = {};
+    if (status) {
+      if (!["ON_TIME", "DELAYED", "CANCELLED", "DEPARTED"].includes(status))
+        return gagal(res, "Status tidak valid");
+      where.status = status;
+    }
+    if (routeId) {
+      const id = toId(routeId);
+      if (!id) return gagal(res, "routeId harus berupa angka");
+      where.routeId = id;
+    }
+
+    // count & findMany dijalankan bareng dalam satu transaksi
+    const [total, items] = await prisma.$transaction([
+      prisma.schedule.count({ where }),
+      prisma.schedule.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { departureAt: "desc" },
+        include: {
+          ship: true,
+          route: { include: { origin: true, destination: true } },
+        },
+      }),
+    ]);
+
+    sukses(res, {
+      items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    });
+  } catch (e) {
+    gagal(res, e.message, 500);
+  }
+};
