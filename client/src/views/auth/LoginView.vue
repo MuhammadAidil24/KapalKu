@@ -1,16 +1,41 @@
-
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const router = useRouter()
+const authStore = useAuthStore()
 
 const showPassword = ref(false)
+const email = ref('')
+const password = ref('')
+const loading = ref(false)
+const errorMsg = ref('')
+
+async function handleLogin() {
+  errorMsg.value = ''
+  loading.value = true
+  try {
+    // simpan token & user ke Pinia + localStorage (lihat stores/auth.js)
+    await authStore.login({ email: email.value, password: password.value })
+
+    // arahkan ke halaman sesuai role
+    if (authStore.role === 'ADMIN') router.push({ name: 'admin-dashboard' })
+    else if (authStore.role === 'PETUGAS') router.push({ name: 'scan-checkin' })
+    else router.push({ name: 'search-schedule' })
+  } catch (err) {
+    // pesan dari backend, misal "Email atau password salah"
+    errorMsg.value = err.response?.data?.message || 'Tidak bisa terhubung ke server'
+  } finally {
+    loading.value = false
+  }
+}
 </script>
 
 <template>
   <div id="loginSection" class="flex flex-col gap-5">
     <div class="flex flex-col gap-1">
-      <h2 class="font-headline-lg text-headline-lg text-on-surface">
-        Selamat Datang Kembali
-      </h2>
+      <h2 class="font-headline-lg text-headline-lg text-on-surface">Selamat Datang Kembali</h2>
       <p class="font-body-md text-body-md text-on-surface-variant">
         Akses boarding pass, rute tersimpan, dan poin loyalitas Bahari Anda.
       </p>
@@ -47,9 +72,7 @@ const showPassword = ref(false)
         class="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-surface-container-low hover:bg-surface-container-high text-on-surface font-label-lg text-label-lg transition-colors"
         type="button"
       >
-        <span class="material-symbols-outlined text-[20px] text-on-tertiary-container">
-          chat
-        </span>
+        <span class="material-symbols-outlined text-[20px] text-on-tertiary-container"> chat </span>
         WhatsApp OTP
       </button>
     </div>
@@ -64,13 +87,10 @@ const showPassword = ref(false)
       </span>
     </div>
 
-    <form @submit.prevent="" class="flex flex-col gap-4">
+    <form @submit.prevent="handleLogin" class="flex flex-col gap-4">
       <!-- Identifier Input -->
       <div class="flex flex-col gap-1.5">
-        <label
-          class="font-label-md text-label-md text-on-surface"
-          for="loginIdentifier"
-        >
+        <label class="font-label-md text-label-md text-on-surface" for="loginIdentifier">
           Email atau Nomor Ponsel / WhatsApp
         </label>
 
@@ -83,10 +103,11 @@ const showPassword = ref(false)
 
           <input
             id="loginIdentifier"
+            v-model.trim="email"
             class="w-full pl-11 pr-4 py-2.5 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-secondary transition-all"
-            placeholder="nama@email.com atau 0812xxxxxxx"
+            placeholder="nama@email.com"
             required
-            type="text"
+            type="email"
           />
         </div>
       </div>
@@ -94,17 +115,11 @@ const showPassword = ref(false)
       <!-- Password Input -->
       <div class="flex flex-col gap-1.5">
         <div class="flex items-center justify-between">
-          <label
-            class="font-label-md text-label-md text-on-surface"
-            for="loginPassword"
-          >
+          <label class="font-label-md text-label-md text-on-surface" for="loginPassword">
             Kata Sandi
           </label>
 
-          <a
-            class="font-label-sm text-label-sm text-secondary hover:underline"
-            href="#"
-          >
+          <a class="font-label-sm text-label-sm text-secondary hover:underline" href="#">
             Lupa Kata Sandi?
           </a>
         </div>
@@ -118,6 +133,7 @@ const showPassword = ref(false)
 
           <input
             id="loginPassword"
+            v-model="password"
             class="w-full pl-11 pr-11 py-2.5 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-secondary transition-all"
             placeholder="Masukkan 8+ karakter aman"
             required
@@ -152,26 +168,23 @@ const showPassword = ref(false)
         <span
           class="font-label-sm text-label-sm text-on-tertiary-container flex items-center gap-1"
         >
-          <span class="material-symbols-outlined text-[14px]">
-            bolt
-          </span>
+          <span class="material-symbols-outlined text-[14px]"> bolt </span>
           Manifest Kilat Siap
         </span>
       </div>
+      <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
 
       <!-- Submit Button -->
       <button
         class="mt-2 w-full flex items-center justify-center gap-2 py-3 px-6 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md transition-all active:scale-[0.99]"
         type="submit"
+        :disabled="loading"
       >
-        <span class="">Masuk ke Akun KapalKu</span>
-        <span class="material-symbols-outlined text-[18px]">
-          arrow_forward
-        </span>
+        {{ loading ? 'Memproses...' : 'Masuk ke Akun KapalKu' }}
+        <span class="material-symbols-outlined text-[18px]"> arrow_forward </span>
       </button>
     </form>
   </div>
 </template>
 
-<style scoped>
-</style>
+<style scoped></style>
