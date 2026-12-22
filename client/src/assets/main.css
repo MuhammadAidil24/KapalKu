@@ -1,9 +1,9 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 
   --color-primary: #001428;
   --color-primary-container: #0f2942;
@@ -107,4 +107,45 @@
   --text-label-sm--line-height: 14px;
   --text-label-sm--letter-spacing: 0.05em;
   --text-label-sm--font-weight: 700;
+}
+
+/* Ukuran menyesuaikan layar. Tailwind mengambil jarak & ukuran huruf dari variabel
+   ini. Pasang class "skala-layar" di elemen terluar halaman supaya ukurannya ikut menyesuaikan. */
+
+/* Laptop (layar lebar tapi pendek, misal 1366x768): versi ringkas */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .skala-layar {
+    --spacing: 0.2rem;
+    --container-6xl: 62rem;
+    --text-display-hero: 36px;
+    --text-display-hero--line-height: 44px;
+    --text-headline-xl: 28px;
+    --text-headline-xl--line-height: 34px;
+    --text-headline-lg: 24px;
+    --text-headline-lg--line-height: 30px;
+    --text-body-lg: 15px;
+    --text-body-lg--line-height: 22px;
+    --text-body-md: 13px;
+    --text-body-md--line-height: 19px;
+  }
+}
+
+/* Monitor besar (misal 2560x1440): versi lebih besar */
+@media (min-width: 2200px) and (min-height: 1100px) {
+  .skala-layar {
+    --spacing: 0.3rem;
+    --container-6xl: 88rem;
+    --text-display-hero: 60px;
+    --text-display-hero--line-height: 70px;
+    --text-headline-xl: 44px;
+    --text-headline-xl--line-height: 54px;
+    --text-headline-lg: 34px;
+    --text-headline-lg--line-height: 42px;
+    --text-body-lg: 19px;
+    --text-body-lg--line-height: 30px;
+    --text-body-md: 17px;
+    --text-body-md--line-height: 26px;
+    --text-label-lg: 17px;
+    --text-label-lg--line-height: 24px;
+  }
 }
