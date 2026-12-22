@@ -1,0 +1,20 @@
+/* Style tambahan khusus halaman admin.
+   Catatan: file asli tidak pernah ikut di-commit (PR #8). Ini versi minimal
+   supaya build jalan; tampilan utama admin sudah memakai Tailwind + tema
+   di src/assets/main.css. */
+
+/* Animasi muncul untuk modal (class "fade-in" di AdminSchedule & AdminPayment) */
+.kapalku-admin .fade-in {
+  animation: kapalku-fade-in 0.2s ease-out;
+}
+
+@keyframes kapalku-fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
