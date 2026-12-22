@@ -10,6 +10,12 @@ import admin from './routes/admin'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // Tautan ke bagian halaman (misal /#armada) digulir halus, selain itu mulai dari atas
+  scrollBehavior(to, from, posisiLama) {
+    if (posisiLama) return posisiLama
+    if (to.hash) return { el: to.hash, top: 80, behavior: 'smooth' }
+    return { top: 0 }
+  },
   routes: [...auth, ...schedule, ...booking, ...payment, ...checkin, ...admin],
 })
 
