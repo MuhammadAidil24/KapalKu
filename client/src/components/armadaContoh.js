@@ -1,14 +1,14 @@
-// Data CONTOH dari desain Figma, belum ada di database.
-// Nanti diganti dengan data kapal asli dari API.
+// Teks, foto, dan fasilitas masih CONTOH dari desain Figma, tidak ada di database.
+// Kapasitas, lintasan, dan harga disamakan dengan server/prisma/seed.js.
 export const armadaContoh = [
   {
     nama: 'KM Jelatik',
     label: 'Kapal Penumpang Legendaris',
     tanda: 'Rute PP',
     hijau: true,
-    kapasitas: '200 Pax • Muatan Kargo',
+    kapasitas: '188 Pax • Muatan Kargo',
     lintasan: 'Pekanbaru (Sungai Duku) ↔ Selatpanjang (PP)',
-    harga: 'Rp 160.000',
+    harga: 'Rp 167.000',
     isi: 'Kapal penumpang kayu klasik bersejarah yang nyaman dengan tempat tidur bertingkat, suasana santai menelusuri Sungai Siak hingga Selat Malaka.',
     fasilitas: [
       ['bed', 'Tempat Tidur Kasur'],
@@ -26,10 +26,10 @@ export const armadaContoh = [
     label: 'Fastboat Express',
     tanda: 'Kecepatan Tinggi',
     hijau: false,
-    kapasitas: '120 Pax • AC Dingin',
-    lintasan: 'Pekanbaru (Sungai Duku) ↔ Tanjung Buton ↔ Selatpanjang',
-    harga: 'Rp 180.000',
-    isi: 'Speedboat/fastboat cepat modern dengan mesin bertenaga tinggi, tempat duduk reclining empuk, dan koneksi langsung Tanjung Buton ke Selatpanjang.',
+    kapasitas: '102 Pax • AC Dingin',
+    lintasan: 'Pekanbaru → Perawang → bus ke Tanjung Buton → Selatpanjang',
+    harga: 'Rp 235.000',
+    isi: 'Speedboat/fastboat cepat modern dengan mesin bertenaga tinggi, tempat duduk reclining empuk, dengan sambungan bus dari Perawang ke Tanjung Buton.',
     fasilitas: [
       ['ac_unit', 'Kabin Full AC'],
       ['airline_seat_recline_extra', 'Kursi Reclining'],
@@ -46,9 +46,9 @@ export const armadaContoh = [
     label: 'Speedboat Andalan',
     tanda: 'Rute Reguler',
     hijau: true,
-    kapasitas: '110 Pax • Nyaman & Cepat',
-    lintasan: 'Pekanbaru ↔ Tanjung Buton ↔ Selatpanjang',
-    harga: 'Rp 175.000',
+    kapasitas: '108 Pax • Nyaman & Cepat',
+    lintasan: 'Pekanbaru → mobil ke Tanjung Buton → Selatpanjang',
+    harga: 'Rp 235.000',
     isi: 'Speedboat ekspres andalan masyarakat Riau dan Kepulauan Meranti dengan armada terawat, kapten berpengalaman, dan jadwal tepat waktu setiap hari.',
     fasilitas: [
       ['ac_unit', 'Kabin Sejuk AC'],
@@ -64,12 +64,12 @@ export const armadaContoh = [
   {
     nama: 'Verando',
     label: 'Speedboat Connecting',
-    tanda: 'Rute Pendek',
+    tanda: '3 Jadwal Sehari',
     hijau: false,
     kapasitas: '80 Pax • Akses Mudah',
-    lintasan: 'Tanjung Buton ↔ Selatpanjang (Langsung)',
-    harga: 'Rp 120.000',
-    isi: 'Speedboat connecting / langsung menghubungkan Pelabuhan Tanjung Buton (Siak) menuju Selatpanjang dengan waktu tempuh cepat dan efisien.',
+    lintasan: 'Pekanbaru → mobil ke Tanjung Buton → Selatpanjang',
+    harga: 'Rp 240.000',
+    isi: 'Berangkat dari Pekanbaru naik mobil ke Pelabuhan Tanjung Buton (Siak), lalu lanjut speedboat ke Selatpanjang.',
     fasilitas: [
       ['bolt', 'Akselerasi Cepat'],
       ['ac_unit', 'Kabin Nyaman AC'],
@@ -78,7 +78,7 @@ export const armadaContoh = [
       ['security', 'Standar Navigasi'],
       ['confirmation_number', 'E-Tiket Instan'],
     ],
-    catatan: 'Waktu tempuh: ±60 Menit',
+    catatan: 'Speedboat ±60 menit dari Buton',
     foto: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDgS7RR1jM67RdVjveJTFzDUhRIb4WkTvqReRpXrJW1nZX7qC7CUKO0AZeeS6L8yrvaK_uV5OuCsnVXQN6iGxM44qDU-tV6dRSB8gtHiwyPQGYHFPa5EOvMon6lYYojrHC0AbXPDyTNOUBVT5kG3v3XkfHQG505o3mHs_N1g2mktTgYyVq01SFNU_v97Rccp3igHrxMIllMWEvytnLqI16uWcWPbkcP5Z9aLxqGagzENIEsDXsy2TEF',
   },
 ]
