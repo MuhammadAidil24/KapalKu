@@ -21,3 +21,5 @@ export const kunciTanggal = (iso) => new Date(iso).toLocaleDateString('en-CA', {
 
 export const angka = (n) => n.toLocaleString('id-ID')
 export const rupiah = (n) => `Rp ${angka(n)}`
+
+export const hariSingkat = format({ day: 'numeric', month: 'short', year: 'numeric' })
