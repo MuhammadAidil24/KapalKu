@@ -11,6 +11,10 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", require("./src/modules/auth/auth.routes"));
+app.use("/api/bookings", require("./src/modules/booking/booking.routes"));
 app.use("/api", require("./src/modules/schedule/schedule.routes"));
 
-app.listen(3000, () => console.log("Server jalan di http://localhost:3000"));
+app.listen(3000, () => {
+  console.log("Server jalan di http://localhost:3000");
+  require("./src/jobs/expireBookings").mulaiJobHangus();
+});
