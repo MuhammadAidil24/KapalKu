@@ -161,6 +161,17 @@ async function createSchedule(req, res) {
     });
     if (!route) return gagal(res, "Rute tidak ditemukan", 404);
 
+    // Rute transit wajib punya jam kapal jalan dari tempat transit
+    let transit = null;
+    if (route.transitVehicle) {
+      transit = new Date(req.body.transitAt ?? NaN);
+      if (isNaN(transit) || transit <= dep || transit >= arr)
+        return gagal(
+          res,
+          "transitAt wajib diisi, di antara departureAt dan arrivalAt",
+        );
+    }
+
     // Kalau tidak diisi, kuota = kapasitas penuh kapal
     const seats = kosong(req.body.availableSeats)
       ? ship.seatCapacity
@@ -178,6 +189,7 @@ async function createSchedule(req, res) {
         shipId: ship.id,
         routeId: route.id,
         departureAt: dep,
+        transitAt: transit,
         arrivalAt: arr,
         availableSeats: seats,
         availableCargoKg: cargo,

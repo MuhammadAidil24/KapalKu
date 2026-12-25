@@ -12,16 +12,24 @@ enum Role {
   ADMIN
   PETUGAS
 }
+
 enum ScheduleStatus {
   ON_TIME
   DELAYED
   CANCELLED
   DEPARTED
 }
+
+enum TransitVehicle {
+  BUS
+  MOBIL
+}
+
 enum BookingType {
   PENUMPANG
   BARANG
 }
+
 enum BookingStatus {
   PENDING
   PAID
@@ -29,15 +37,18 @@ enum BookingStatus {
   EXPIRED
   CHECKED_IN
 }
+
 enum PaymentMethod {
   ONLINE
   OFFLINE
 }
+
 enum PaymentStatus {
   PENDING
   SUCCESS
   FAILED
 }
+
 enum RefundStatus {
   REQUESTED
   APPROVED
@@ -65,21 +76,25 @@ model Port {
 }
 
 model Ship {
-  id            Int        @id @default(autoincrement())
-  name          String
-  seatCapacity  Int
-  cargoCapacityKg Int      @default(0)
-  schedules     Schedule[]
+  id              Int        @id @default(autoincrement())
+  name            String
+  seatCapacity    Int
+  cargoCapacityKg Int        @default(0)
+  schedules       Schedule[]
 }
 
 model Route {
-  id              Int        @id @default(autoincrement())
+  id              Int             @id @default(autoincrement())
   originPortId    Int
   destPortId      Int
   durationMinutes Int
   basePrice       Int
-  origin          Port       @relation("origin", fields: [originPortId], references: [id])
-  destination     Port       @relation("destination", fields: [destPortId], references: [id])
+  // Transit darat. Dikosongkan untuk kapal yang langsung sampai tujuan
+  transitVehicle  TransitVehicle?
+  transitFrom     String? // tempat naik bus/mobil, kosong = dari kota asal
+  transitTo       String? // tempat pindah ke kapal
+  origin          Port            @relation("origin", fields: [originPortId], references: [id])
+  destination     Port            @relation("destination", fields: [destPortId], references: [id])
   schedules       Schedule[]
 }
 
@@ -88,6 +103,7 @@ model Schedule {
   shipId           Int
   routeId          Int
   departureAt      DateTime
+  transitAt        DateTime? // jam kapal jalan dari tempat transit
   arrivalAt        DateTime
   availableSeats   Int
   availableCargoKg Int            @default(0)
