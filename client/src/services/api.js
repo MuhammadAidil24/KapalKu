@@ -18,7 +18,8 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && location.pathname !== '/login') {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      location.href = '/login'
+      const lanjut = encodeURIComponent(location.pathname + location.search)
+      location.href = `/login?lanjut=${lanjut}`
     }
     return Promise.reject(err)
   },

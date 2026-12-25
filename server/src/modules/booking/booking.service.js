@@ -84,9 +84,7 @@ async function kursiTerisi(db, scheduleId) {
 // lain untuk jadwal yang sama menunggu dan tidak bisa menyerobot kursi
 async function pastikanKursiKosong(tx, jadwal, passengers) {
   const diminta = passengers.map((p) => p.seatNumber);
-  const denah = new Set(
-    buatDenah(jadwal.ship.seatCapacity).map((k) => k.number),
-  );
+  const denah = new Set(buatDenah(jadwal.ship).map((k) => k.number));
   const tidakAda = diminta.filter((k) => !denah.has(k));
   if (tidakAda.length)
     throw new BookingError(
@@ -115,7 +113,7 @@ exports.denahJadwal = async (scheduleId) => {
     scheduleId,
     shipName: jadwal.ship.name,
     availableSeats: jadwal.availableSeats,
-    seats: buatDenah(jadwal.ship.seatCapacity).map((k) => ({
+    seats: buatDenah(jadwal.ship).map((k) => ({
       ...k,
       taken: terisi.has(k.number),
     })),

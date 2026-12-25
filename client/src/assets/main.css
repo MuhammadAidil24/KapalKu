@@ -149,3 +149,9 @@
     --text-label-lg--line-height: 24px;
   }
 }
+
+/* Edge menambahkan tombol mata sendiri di kolom kata sandi. Disembunyikan karena
+   form kita sudah punya tombolnya */
+input::-ms-reveal {
+  display: none;
+}

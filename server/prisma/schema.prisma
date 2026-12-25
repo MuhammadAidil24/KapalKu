@@ -25,6 +25,11 @@ enum TransitVehicle {
   MOBIL
 }
 
+enum Gender {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
 enum BookingType {
   PENUMPANG
   BARANG
@@ -138,7 +143,7 @@ model Passenger {
   id         Int     @id @default(autoincrement())
   bookingId  Int
   name       String
-  idNumber   String
+  gender     Gender
   age        Int
   seatNumber String?
   booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)

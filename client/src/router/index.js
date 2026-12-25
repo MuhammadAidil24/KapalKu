@@ -22,7 +22,8 @@ const router = createRouter({
 // Penjaga halaman: wajib login dan sesuai role
 router.beforeEach((to) => {
   const authStore = useAuthStore()
-  if (to.meta.requiresAuth && !authStore.isLoggedIn) return { name: 'login' }
+  if (to.meta.requiresAuth && !authStore.isLoggedIn)
+    return { name: 'login', query: { lanjut: to.fullPath } } // setelah login kembali ke sini
   if (to.meta.roles && !to.meta.roles.includes(authStore.role)) return { name: 'search-schedule' }
 })
 
