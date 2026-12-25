@@ -29,9 +29,11 @@ async function main() {
     "Selatpanjang",
   );
 
-  // jam: [berangkat, kapal jalan dari tempat transit, tiba], semuanya WIB
+  // jam: [berangkat, kendaraan terakhir jalan dari tempat transit, tiba], WIB
   // hari: 0 = Minggu ... 6 = Sabtu, dikosongkan = tiap hari
-  // hariBalik = hari berangkat arah sebaliknya, dengan jam yang sama
+  // balik = Selatpanjang -> Pekanbaru; yang tidak ditulis sama dengan berangkat
+  // Jam berangkat balik Verando dari berita Juni 2025. Jam balik Nagaline dan
+  // Meranti Express, serta semua jam transit & tiba balik, masih PERKIRAAN
   const buton = "Pelabuhan Tanjung Buton";
   const armada = [
     {
@@ -40,7 +42,7 @@ async function main() {
       cargo: 5000,
       price: 167000,
       hari: [2, 4, 6], // Pekanbaru -> Selatpanjang
-      hariBalik: [1, 3, 5], // Selatpanjang -> Pekanbaru, kapalnya cuma satu
+      balik: { hari: [1, 3, 5] }, // selang-seling, kapalnya cuma satu
       jam: [["16:00", null, "08:00"]],
     },
     {
@@ -57,6 +59,17 @@ async function main() {
         ["08:45", "11:00", "12:00"],
         ["13:00", "15:10", "16:10"],
       ],
+      balik: {
+        transit: {
+          transitVehicle: "BUS",
+          transitFrom: buton,
+          transitTo: "Pelabuhan Perawang",
+        },
+        jam: [
+          ["08:00", "10:30", "11:15"],
+          ["13:00", "15:30", "16:15"],
+        ],
+      },
     },
     {
       name: "Meranti Express",
@@ -68,6 +81,13 @@ async function main() {
         ["08:00", "10:45", "11:45"],
         ["13:00", "15:30", "16:30"],
       ],
+      balik: {
+        transit: { transitVehicle: "MOBIL", transitFrom: buton },
+        jam: [
+          ["08:00", "09:15", "11:45"],
+          ["13:00", "14:15", "16:45"],
+        ],
+      },
     },
     {
       name: "Verando",
@@ -80,6 +100,14 @@ async function main() {
         ["06:00", "10:30", "11:30"],
         ["10:00", "14:00", "15:00"],
       ],
+      balik: {
+        transit: { transitVehicle: "MOBIL", transitFrom: buton },
+        jam: [
+          ["09:00", "10:15", "13:30"],
+          ["10:30", "11:45", "15:00"],
+          ["13:00", "14:15", "17:30"],
+        ],
+      },
     },
   ];
 
@@ -116,11 +144,13 @@ async function main() {
       data: { name: a.name, seatCapacity: a.seats, cargoCapacityKg: a.cargo },
     });
 
-    const arah = [{ dari: asal, ke: tujuan, hari: a.hari }];
-    if (a.hariBalik) arah.push({ dari: tujuan, ke: asal, hari: a.hariBalik });
+    const arah = [
+      { ...a, dari: asal, ke: tujuan },
+      { ...a, ...a.balik, dari: tujuan, ke: asal },
+    ];
 
-    for (const { dari, ke, hari: hariJalan } of arah) {
-      const jadwal = buatJadwal(a.jam, hariJalan);
+    for (const { dari, ke, hari, jam, transit } of arah) {
+      const jadwal = buatJadwal(jam, hari);
       const route = await prisma.route.create({
         data: {
           originPortId: dari.id,
@@ -128,7 +158,7 @@ async function main() {
           durationMinutes:
             (jadwal[0].arrivalAt - jadwal[0].departureAt) / 60000,
           basePrice: a.price,
-          ...a.transit,
+          ...transit,
         },
       });
       await prisma.schedule.createMany({

@@ -63,6 +63,26 @@ function durasi(s) {
   return teks.filter(Boolean).join(' ')
 }
 
+// Urutan kendaraan untuk jadwal yang transit; kosong berarti langsung
+const kendaraan = { BUS: ['directions_bus', 'Bus'], MOBIL: ['directions_car', 'Mobil'] }
+function ruas(s) {
+  const { transitVehicle, transitFrom, transitTo, destination } = s.route
+  if (!transitVehicle) return []
+  const singkat = (nama) => nama?.replace('Pelabuhan ', '')
+  const [ikon, nama] = kendaraan[transitVehicle]
+  const kapal = 'directions_boat'
+  const langkah = [
+    // transitFrom kosong: bus/mobil langsung dari kota asal
+    transitFrom && [kapal, `Kapal ke ${singkat(transitFrom)}`],
+    // transitTo kosong: bus/mobil mengantar sampai kota tujuan
+    [ikon, `${nama} ke ${transitTo ? singkat(transitTo) : destination.city}`],
+    transitTo && [kapal, `Kapal ke ${singkat(destination.name)}`],
+  ].filter(Boolean)
+  // transitAt = jam berangkat kendaraan terakhir
+  if (s.transitAt) langkah.at(-1).push(jam(s.transitAt))
+  return langkah
+}
+
 const kuota = (s) => (barang.value ? s.availableCargoKg : s.availableSeats)
 const cukup = (s) => kuota(s) >= jumlah.value
 
@@ -513,6 +533,9 @@ watch(
                       <span class="material-symbols-outlined max-sm:mx-auto">sailing</span>
                       <span class="h-0.5 flex-1 bg-secondary/40 max-sm:hidden"></span>
                     </span>
+                    <span class="text-center text-body-sm text-on-surface-variant">{{
+                      s.route.transitVehicle ? 'Transit' : 'Langsung'
+                    }}</span>
                   </div>
                   <div class="text-right">
                     <p class="text-headline-lg text-primary">{{ jam(s.arrivalAt) }}</p>
@@ -527,6 +550,32 @@ watch(
                     </p>
                   </div>
                 </div>
+
+                <!-- Urutan perjalanan, hanya untuk jadwal yang transit -->
+                <ol
+                  v-if="ruas(s).length"
+                  class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1 text-body-sm text-on-surface-variant"
+                  aria-label="Urutan perjalanan"
+                >
+                  <li
+                    v-for="([ikon, teks, berangkat], n) in ruas(s)"
+                    :key="n"
+                    class="flex items-center gap-2"
+                  >
+                    <span v-if="n" class="flex text-outline max-sm:hidden" aria-hidden="true"
+                      ><span class="material-symbols-outlined">chevron_right</span></span
+                    >
+                    <span class="material-symbols-outlined text-secondary" aria-hidden="true">{{
+                      ikon
+                    }}</span>
+                    <span
+                      >{{ teks }}
+                      <b v-if="berangkat" class="font-semibold text-on-surface"
+                        >pukul {{ berangkat }}</b
+                      ></span
+                    >
+                  </li>
+                </ol>
 
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
                   <p

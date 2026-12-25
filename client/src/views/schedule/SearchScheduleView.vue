@@ -54,18 +54,26 @@ const mitra = [
   ['waves', 'Verando Speedboat Line'],
 ]
 
-// Lintasan diambil dari database, jadi selalu bisa diklik dan ada jadwalnya
+// Lintasan diambil dari database, jadi selalu bisa diklik dan ada jadwalnya.
+// Beberapa kapal bisa punya lintasan yang sama, jadi cukup tampil sekali
 const ports = ref([])
 const routes = ref([])
 const lintasan = computed(() => {
   const nama = (id) => ports.value.find((p) => p.id === id)?.name.replace('Pelabuhan ', '')
-  return routes.value.slice(0, 5).map((r) => ({
-    id: r.id,
-    asal: nama(r.originPortId),
-    tujuan: nama(r.destPortId),
-    durasi: r.durationMinutes,
-    to: { name: 'schedule-result', query: { origin: r.originPortId, destination: r.destPortId } },
-  }))
+  const unik = new Map()
+  for (const r of routes.value) {
+    const kunci = `${r.originPortId}-${r.destPortId}`
+    const l = unik.get(kunci) || {
+      id: kunci,
+      asal: nama(r.originPortId),
+      tujuan: nama(r.destPortId),
+      kapal: 0,
+      to: { name: 'schedule-result', query: { origin: r.originPortId, destination: r.destPortId } },
+    }
+    l.kapal++
+    unik.set(kunci, l)
+  }
+  return [...unik.values()].slice(0, 5)
 })
 
 onMounted(async () => {
@@ -137,7 +145,7 @@ onMounted(async () => {
             >
               {{ l.asal }} → {{ l.tujuan }}
               <span class="rounded bg-secondary px-1.5 py-0.5 text-label-sm"
-                >{{ l.durasi }} menit</span
+                >{{ l.kapal }} kapal</span
               >
             </router-link>
           </div>
