@@ -39,6 +39,12 @@ const angka = (nilai, nama, { min, maks, bulat = false }) => {
   return n;
 };
 
+const pilihan = (nilai, nama, boleh) => {
+  if (!boleh.includes(nilai))
+    throw new BookingError(`${nama} harus salah satu dari ${boleh.join(", ")}`);
+  return nilai;
+};
+
 const daftar = (nilai, nama) => {
   if (!Array.isArray(nilai) || nilai.length === 0)
     throw new BookingError(`Minimal 1 ${nama}`);
@@ -58,12 +64,15 @@ exports.denah = tangani(async (req, res) =>
 );
 
 // POST /api/bookings/passenger
-// { scheduleId, passengers: [{ name, idNumber, age, seatNumber }] }
+// { scheduleId, passengers: [{ name, gender: LAKI_LAKI|PEREMPUAN, age, seatNumber }] }
 exports.buatPenumpang = tangani(async (req, res) => {
   const scheduleId = idJadwal(req.body?.scheduleId);
   const passengers = daftar(req.body.passengers, "penumpang").map((p, i) => ({
     name: teks(p?.name, `Nama penumpang ${i + 1}`),
-    idNumber: teks(p?.idNumber, `Nomor identitas penumpang ${i + 1}`, 30),
+    gender: pilihan(p?.gender, `Jenis kelamin penumpang ${i + 1}`, [
+      "LAKI_LAKI",
+      "PEREMPUAN",
+    ]),
     age: angka(p?.age, `Umur penumpang ${i + 1}`, {
       min: 0,
       maks: 120,
@@ -75,8 +84,6 @@ exports.buatPenumpang = tangani(async (req, res) => {
       10,
     ).toUpperCase(),
   }));
-  if (new Set(passengers.map((p) => p.idNumber)).size < passengers.length)
-    throw new BookingError("Nomor identitas tiap penumpang harus berbeda");
   if (new Set(passengers.map((p) => p.seatNumber)).size < passengers.length)
     throw new BookingError("Kursi tiap penumpang harus berbeda");
 

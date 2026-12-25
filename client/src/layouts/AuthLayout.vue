@@ -60,7 +60,7 @@ const fitur = [
           <div class="relative flex flex-col gap-8">
             <div class="flex flex-col gap-3">
               <p class="text-headline-xl-mobile text-balance lg:text-headline-xl">
-                Satu Akun untuk Jelajah Laut Nusantara
+                Satu Akun untuk Jelajah Laut
               </p>
               <p class="text-body-lg text-primary-fixed-dim">
                 Pesan tiket kapal dan simpan e-tiket tanpa perlu antre di loket.
@@ -96,7 +96,7 @@ const fitur = [
             <router-link
               v-for="tab in tabs"
               :key="tab.label"
-              :to="tab.to"
+              :to="{ ...tab.to, query: $route.query }"
               class="flex-1 whitespace-nowrap rounded-md px-3 py-2.5 text-center text-label-lg text-on-surface-variant transition duration-200 hover:bg-surface-container-high hover:text-primary sm:px-5"
               exact-active-class="!bg-surface-container-lowest !text-primary shadow-sm"
             >

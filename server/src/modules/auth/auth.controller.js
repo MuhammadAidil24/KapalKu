@@ -8,17 +8,15 @@ exports.register = async (req, res) => {
     const { name, email, password, phone } = req.body;
 
     if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "Nama, email, dan password wajib diisi",
-        });
+      return res.status(400).json({
+        success: false,
+        message: "Nama, email, dan password wajib diisi",
+      });
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       return res
         .status(400)
-        .json({ success: false, message: "Password minimal 6 karakter" });
+        .json({ success: false, message: "Password minimal 8 karakter" });
     }
 
     const existing = await prisma.user.findUnique({ where: { email } });

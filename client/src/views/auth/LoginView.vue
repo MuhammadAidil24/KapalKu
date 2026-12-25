@@ -1,9 +1,11 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { tujuanSetelahLogin } from '@/utils/lanjut'
 import { useAuthStore } from '@/stores/auth'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -23,7 +25,7 @@ async function handleLogin() {
     // arahkan ke halaman sesuai role
     if (authStore.role === 'ADMIN') router.push({ name: 'admin-dashboard' })
     else if (authStore.role === 'PETUGAS') router.push({ name: 'scan-checkin' })
-    else router.push({ name: 'search-schedule' })
+    else router.push(tujuanSetelahLogin(route.query.lanjut))
   } catch (err) {
     // pesan dari backend, misal "Email atau password salah"
     errorMsg.value = err.response?.data?.message || 'Tidak bisa terhubung ke server'
@@ -81,6 +83,7 @@ async function handleLogin() {
               class="w-full rounded-lg bg-surface-container-low py-3 pl-[calc(var(--spacing)*3.5+34px)] text-body-lg text-on-surface placeholder:text-outline ring-1 ring-transparent transition duration-200 hover:ring-secondary-container focus:bg-surface-container-lowest focus:outline-2 focus:outline-secondary pr-11"
             />
             <button
+              v-if="password"
               type="button"
               class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-on-surface-variant transition hover:text-secondary motion-safe:hover:scale-110 motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-secondary"
               :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"

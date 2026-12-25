@@ -1,14 +1,17 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import * as authService from '@/services/authService'
+import { tujuanSetelahLogin } from '@/utils/lanjut'
 import { useAuthStore } from '@/stores/auth'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
 const showPassword = ref(false)
+const showConfirm = ref(false)
 const name = ref('')
 const phone = ref('')
 const email = ref('')
@@ -21,8 +24,8 @@ async function handleRegister() {
   errorMsg.value = ''
 
   // cek di frontend dulu, biar nggak buang-buang request
-  if (password.value.length < 6) {
-    errorMsg.value = 'Kata sandi minimal 6 karakter'
+  if (password.value.length < 8) {
+    errorMsg.value = 'Kata sandi minimal 8 karakter'
     return
   }
   if (password.value !== passwordConfirm.value) {
@@ -43,7 +46,7 @@ async function handleRegister() {
     })
     // daftar berhasil -> langsung login otomatis
     await authStore.login({ email: email.value, password: password.value })
-    router.push({ name: 'search-schedule' })
+    router.push(tujuanSetelahLogin(route.query.lanjut))
   } catch (err) {
     // pesan dari backend, misal "Email sudah terdaftar"
     errorMsg.value = err.response?.data?.message || 'Tidak bisa terhubung ke server'
@@ -147,6 +150,7 @@ async function handleRegister() {
                 class="w-full rounded-lg bg-surface-container-low py-3 pl-[calc(var(--spacing)*3.5+34px)] text-body-lg text-on-surface placeholder:text-outline ring-1 ring-transparent transition duration-200 hover:ring-secondary-container focus:bg-surface-container-lowest focus:outline-2 focus:outline-secondary pr-11"
               />
               <button
+                v-if="password"
                 type="button"
                 class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-on-surface-variant transition hover:text-secondary motion-safe:hover:scale-110 motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-secondary"
                 :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
@@ -158,7 +162,7 @@ async function handleRegister() {
               </button>
             </div>
             <p id="regPasswordHint" class="text-body-sm text-on-surface-variant">
-              Minimal 6 karakter.
+              Minimal 8 karakter.
             </p>
           </div>
           <div class="flex flex-col gap-1.5">
@@ -174,11 +178,26 @@ async function handleRegister() {
               <input
                 id="regPasswordConfirm"
                 v-model="passwordConfirm"
-                :type="showPassword ? 'text' : 'password'"
+                :type="showConfirm ? 'text' : 'password'"
                 autocomplete="new-password"
                 required
-                class="w-full rounded-lg bg-surface-container-low py-3 pl-[calc(var(--spacing)*3.5+34px)] text-body-lg text-on-surface placeholder:text-outline ring-1 ring-transparent transition duration-200 hover:ring-secondary-container focus:bg-surface-container-lowest focus:outline-2 focus:outline-secondary pr-4"
+                class="w-full rounded-lg bg-surface-container-low py-3 pl-[calc(var(--spacing)*3.5+34px)] text-body-lg text-on-surface placeholder:text-outline ring-1 ring-transparent transition duration-200 hover:ring-secondary-container focus:bg-surface-container-lowest focus:outline-2 focus:outline-secondary pr-11"
               />
+              <button
+                v-if="passwordConfirm"
+                type="button"
+                class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-on-surface-variant transition hover:text-secondary motion-safe:hover:scale-110 motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-secondary"
+                :aria-label="
+                  showConfirm
+                    ? 'Sembunyikan konfirmasi kata sandi'
+                    : 'Tampilkan konfirmasi kata sandi'
+                "
+                @click="showConfirm = !showConfirm"
+              >
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  {{ showConfirm ? 'visibility_off' : 'visibility' }}
+                </span>
+              </button>
             </div>
           </div>
         </div>
