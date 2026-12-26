@@ -304,8 +304,17 @@ const caraBayar = [
                 </template>
               </p>
               <div class="flex flex-wrap justify-center gap-3">
-                <router-link :to="{ name: 'booking-history' }" class="tombol"
-                  >Lihat Riwayat Pesanan</router-link
+                <router-link
+                  v-if="keadaan === 'LUNAS'"
+                  :to="{ name: 'ticket', params: { bookingCode: pesanan.code } }"
+                  class="tombol"
+                  >Lihat E-Ticket</router-link
+                >
+                <router-link
+                  :to="{ name: 'booking-history' }"
+                  class="tombol"
+                  :class="keadaan === 'LUNAS' && 'muda'"
+                  >Riwayat Pesanan</router-link
                 >
                 <router-link
                   v-if="keadaan !== 'LUNAS'"
