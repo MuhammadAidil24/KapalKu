@@ -114,11 +114,16 @@ async function main() {
   const HARI = 24 * 60 * 60 * 1000;
   const waktu = (tanggal, jam) => new Date(`${tanggal}T${jam}:00+07:00`);
 
-  // Jadwal 14 hari mulai Minggu, 10 Januari 2027
+  // Jadwal 30 hari mulai hari ini. Menjalankan seeder lagi lain hari akan
+  // menambah tanggal yang belum ada, tanpa menghapus jadwal dan pesanan lama
+  const JUMLAH_HARI = 30;
+  const hariIni = new Date(
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }),
+  );
   const buatJadwal = (daftarJam, hariJalan) => {
     const jadwal = [];
-    for (let i = 0; i < 14; i++) {
-      const hari = new Date(Date.UTC(2027, 0, 10 + i));
+    for (let i = 0; i < JUMLAH_HARI; i++) {
+      const hari = new Date(hariIni.getTime() + i * HARI);
       if (hariJalan && !hariJalan.includes(hari.getUTCDay())) continue;
       const tanggal = hari.toISOString().slice(0, 10);
       for (const [berangkat, transit, tiba] of daftarJam) {
@@ -137,12 +142,12 @@ async function main() {
   };
 
   for (const a of armada) {
-    // Kapal yang sudah ada dilewati, jadi seeder aman dijalankan berulang
-    if (await prisma.ship.findFirst({ where: { name: a.name } })) continue;
-
-    const ship = await prisma.ship.create({
-      data: { name: a.name, seatCapacity: a.seats, cargoCapacityKg: a.cargo },
-    });
+    // Kapal, rute, dan jadwal yang sudah ada dipakai lagi, tidak dibuat dobel
+    const ship =
+      (await prisma.ship.findFirst({ where: { name: a.name } })) ||
+      (await prisma.ship.create({
+        data: { name: a.name, seatCapacity: a.seats, cargoCapacityKg: a.cargo },
+      }));
 
     const arah = [
       { ...a, dari: asal, ke: tujuan },
@@ -151,24 +156,35 @@ async function main() {
 
     for (const { dari, ke, hari, jam, transit } of arah) {
       const jadwal = buatJadwal(jam, hari);
-      const route = await prisma.route.create({
-        data: {
-          originPortId: dari.id,
-          destPortId: ke.id,
-          durationMinutes:
-            (jadwal[0].arrivalAt - jadwal[0].departureAt) / 60000,
-          basePrice: a.price,
-          ...transit,
-        },
+      const pelabuhanRute = { originPortId: dari.id, destPortId: ke.id };
+      const lama = await prisma.route.findFirst({
+        where: { ...pelabuhanRute, schedules: { some: { shipId: ship.id } } },
+        include: { schedules: { where: { shipId: ship.id } } },
       });
+      const route =
+        lama ||
+        (await prisma.route.create({
+          data: {
+            ...pelabuhanRute,
+            durationMinutes:
+              (jadwal[0].arrivalAt - jadwal[0].departureAt) / 60000,
+            basePrice: a.price,
+            ...transit,
+          },
+        }));
+      const sudahAda = new Set(
+        lama?.schedules.map((s) => s.departureAt.getTime()),
+      );
       await prisma.schedule.createMany({
-        data: jadwal.map((j) => ({
-          ...j,
-          shipId: ship.id,
-          routeId: route.id,
-          availableSeats: a.seats,
-          availableCargoKg: a.cargo,
-        })),
+        data: jadwal
+          .filter((j) => !sudahAda.has(j.departureAt.getTime()))
+          .map((j) => ({
+            ...j,
+            shipId: ship.id,
+            routeId: route.id,
+            availableSeats: a.seats,
+            availableCargoKg: a.cargo,
+          })),
       });
     }
   }
