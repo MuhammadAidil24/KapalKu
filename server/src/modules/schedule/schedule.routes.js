@@ -23,6 +23,8 @@ for (const [path, h] of [
 
 router.get("/admin/ships", admin, c.ship.list);
 router.get("/admin/schedules", admin, c.adminList);
+router.get("/admin/schedules/week", admin, c.adminWeek);
+router.get("/admin/schedules/options", admin, c.adminOptions);
 router.patch("/admin/schedules/:id/status", admin, c.updateStatus);
 
 // Khusus petugas
@@ -32,7 +34,5 @@ router.get(
   authorize("PETUGAS"),
   c.todayForPetugas,
 );
-
-module.exports = router;
 
 module.exports = router;
