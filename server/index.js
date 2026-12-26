@@ -15,6 +15,7 @@ app.use("/api/bookings", require("./src/modules/booking/booking.routes"));
 app.use("/api/payments", require("./src/modules/payment/payment.routes"));
 app.use("/api", require("./src/modules/checkin/checkin.routes"));
 app.use("/api", require("./src/modules/refund/refund.routes"));
+app.use("/api", require("./src/modules/laporan/laporan.routes"));
 app.use("/api", require("./src/modules/schedule/schedule.routes"));
 
 app.listen(3000, () => {

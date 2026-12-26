@@ -1,11 +1,127 @@
-/* Style tambahan khusus halaman admin.
-   Catatan: file asli tidak pernah ikut di-commit (PR #8). Ini versi minimal
-   supaya build jalan; tampilan utama admin sudah memakai Tailwind + tema
-   di src/assets/main.css. */
+/* Tampilan yang dipakai bersama semua halaman admin. Dimuat oleh AdminLayout.vue */
+@reference '../../assets/main.css';
 
-/* Animasi muncul untuk modal (class "fade-in" di AdminSchedule & AdminPayment) */
-.kapalku-admin .fade-in {
-  animation: kapalku-fade-in 0.2s ease-out;
+.kapalku-admin {
+  .ikon {
+    font-size: 20px;
+  }
+  .kartu {
+    @apply rounded-xl bg-surface-container-lowest shadow-sm;
+  }
+  .kolom {
+    @apply rounded-lg bg-surface-container-low text-on-surface ring-1 ring-transparent transition duration-200 placeholder:text-outline hover:ring-secondary-container focus:outline-2 focus:outline-secondary;
+  }
+
+  .angka {
+    @apply flex flex-col justify-between overflow-hidden transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5;
+  }
+  .angka header {
+    @apply flex items-center justify-between gap-2 px-space-lg pt-space-md;
+  }
+  .angka h2 {
+    @apply text-label-sm text-on-surface-variant uppercase;
+  }
+  .kotak-ikon {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg;
+  }
+  .kotak-ikon:not(.bg-error-container) {
+    @apply bg-surface-container-low text-secondary;
+  }
+  .nilai {
+    @apply px-space-lg py-space-sm text-headline-lg whitespace-nowrap;
+  }
+  .nilai:not(.text-error) {
+    @apply text-primary;
+  }
+  .nilai small {
+    @apply text-headline-sm;
+  }
+  .angka footer {
+    @apply px-space-lg py-2 text-label-md;
+  }
+  .angka footer:not(.text-on-error-container) {
+    @apply bg-surface-container-low/50 text-on-surface-variant;
+  }
+
+  .tab {
+    @apply cursor-pointer rounded-lg px-3 py-2 text-label-md text-on-surface-variant transition duration-200 hover:bg-surface-container-high aria-pressed:bg-primary aria-pressed:text-on-primary;
+  }
+  .lencana {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-label-sm whitespace-nowrap;
+  }
+  /* Batang kecil penunjuk persentase kursi terisi */
+  .jalur {
+    @apply my-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-container-high;
+  }
+  .jalur > span {
+    @apply block h-full rounded-full bg-secondary transition-[width] duration-500;
+  }
+  .kosong {
+    @apply flex flex-col items-center gap-3 px-6 py-16 text-center text-body-lg;
+  }
+
+  .utama {
+    @apply block text-label-lg;
+  }
+  .utama:not(.text-secondary) {
+    @apply text-primary;
+  }
+  .kecil {
+    @apply block text-body-sm font-normal text-on-surface-variant;
+  }
+  th {
+    @apply px-3 py-3;
+  }
+  td {
+    @apply px-3 py-3.5 align-top;
+  }
+  tbody tr {
+    @apply transition-colors hover:bg-surface-container-low/60;
+  }
+  tbody tr + tr {
+    @apply border-t border-surface-container;
+  }
+  @media (max-width: 1023px) {
+    thead {
+      @apply sr-only;
+    }
+    tbody tr {
+      @apply grid grid-cols-1 gap-3 p-4 sm:grid-cols-2;
+    }
+    td {
+      @apply p-0;
+    }
+  }
+
+  .aksi {
+    @apply flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-surface-container-high px-3 py-2 text-label-md text-primary transition duration-200 hover:bg-surface-container-highest active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .aksi.setuju {
+    @apply bg-secondary text-on-secondary hover:bg-primary hover:shadow-md lg:px-2;
+  }
+  .aksi.tolak {
+    @apply text-error hover:bg-error-container hover:text-on-error-container lg:px-2;
+  }
+  .tombol {
+    @apply flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-secondary px-5 py-2.5 text-label-lg whitespace-nowrap text-on-secondary transition duration-200 hover:bg-primary hover:shadow-lg active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .tombol.muda {
+    @apply bg-surface-container-high text-primary hover:bg-surface-container-highest hover:shadow-none;
+  }
+  .tombol.bahaya {
+    @apply bg-error text-on-error hover:bg-on-error-container;
+  }
+  .tutup {
+    @apply flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-fixed-dim transition-colors hover:bg-primary-container hover:text-on-primary;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 2px;
+  }
+
+  dialog[open] {
+    animation: kapalku-fade-in 0.2s ease-out;
+  }
 }
 
 @keyframes kapalku-fade-in {

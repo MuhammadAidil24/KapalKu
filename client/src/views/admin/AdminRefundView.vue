@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import PesanSingkat from '@/components/admin/PesanSingkat.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import { useRefundStore } from '@/stores/refund'
 import { angka, hariSingkat, jam, rupiah } from '@/utils/format'
@@ -55,6 +56,7 @@ const jendela = ref(null)
 const dipilih = ref(null)
 const aksi = ref('') // APPROVED | REJECTED | '' (lihat detail saja)
 const memproses = ref(false)
+const pesan = ref(null)
 
 async function buka(refund, pilihan = '') {
   dipilih.value = refund
@@ -71,12 +73,12 @@ async function putuskan() {
   const setuju = aksi.value === 'APPROVED'
   try {
     await store.putuskan(id, aksi.value)
-    beritahu(
+    pesan.value.tampilkan(
       setuju ? 'Refund disetujui' : 'Refund ditolak',
       `${booking.code}, ${booking.user.name}, ${rupiah(amount)}`,
     )
   } catch (err) {
-    beritahu(
+    pesan.value.tampilkan(
       'Gagal diproses',
       err.response?.data?.message || 'Tidak bisa terhubung ke server',
       true,
@@ -88,16 +90,6 @@ async function putuskan() {
     tutup()
   }
 }
-
-/* ---------- 3. Pemberitahuan di pojok bawah ---------- */
-const pesan = ref(null)
-let waktuPesan
-function beritahu(judul, isi, gagal = false) {
-  pesan.value = { judul, isi, gagal }
-  clearTimeout(waktuPesan)
-  waktuPesan = setTimeout(() => (pesan.value = null), 5000)
-}
-onBeforeUnmount(() => clearTimeout(waktuPesan))
 </script>
 
 <template>
@@ -439,142 +431,16 @@ onBeforeUnmount(() => clearTimeout(waktuPesan))
       </template>
     </dialog>
 
-    <!-- Pemberitahuan -->
-    <div class="fixed right-4 bottom-4 left-4 z-50 sm:left-auto" role="status">
-      <Transition name="pesan">
-        <div
-          v-if="pesan"
-          class="flex items-center gap-3 rounded-xl bg-primary px-4 py-3 text-on-primary shadow-xl"
-        >
-          <span
-            class="material-symbols-outlined"
-            :class="pesan.gagal ? 'text-error-container' : 'text-tertiary-fixed'"
-            aria-hidden="true"
-            >{{ pesan.gagal ? 'error' : 'check_circle' }}</span
-          >
-          <div>
-            <p class="text-label-lg">{{ pesan.judul }}</p>
-            <p class="text-body-sm text-primary-fixed-dim">{{ pesan.isi }}</p>
-          </div>
-        </div>
-      </Transition>
-    </div>
+    <PesanSingkat ref="pesan" />
   </AdminLayout>
 </template>
 
 <style scoped>
 @reference '../../assets/main.css';
 
-.ikon {
-  font-size: 20px;
-}
-.kartu {
-  @apply rounded-xl bg-surface-container-lowest shadow-sm;
-}
-.kolom {
-  @apply rounded-lg bg-surface-container-low text-on-surface ring-1 ring-transparent transition duration-200 placeholder:text-outline hover:ring-secondary-container focus:outline-2 focus:outline-secondary;
-}
-
-.angka {
-  @apply flex flex-col justify-between overflow-hidden transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5;
-}
-.angka header {
-  @apply flex items-center justify-between gap-2 px-space-lg pt-space-md;
-}
-.angka h2 {
-  @apply text-label-sm text-on-surface-variant uppercase;
-}
-.kotak-ikon {
-  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg;
-}
-.kotak-ikon:not(.bg-error-container) {
-  @apply bg-surface-container-low text-secondary;
-}
-.nilai {
-  @apply px-space-lg py-space-sm text-headline-lg whitespace-nowrap;
-}
-.nilai:not(.text-error) {
-  @apply text-primary;
-}
-.nilai small {
-  @apply text-headline-sm;
-}
-.angka footer {
-  @apply px-space-lg py-2 text-label-md;
-}
-.angka footer:not(.text-on-error-container) {
-  @apply bg-surface-container-low/50 text-on-surface-variant;
-}
-
-.tab {
-  @apply cursor-pointer rounded-lg px-3 py-2 text-label-md text-on-surface-variant transition duration-200 hover:bg-surface-container-high aria-pressed:bg-primary aria-pressed:text-on-primary;
-}
-.kosong {
-  @apply flex flex-col items-center gap-3 px-6 py-16 text-center text-body-lg;
-}
-
-.utama {
-  @apply block text-label-lg;
-}
-.utama:not(.text-secondary) {
-  @apply text-primary;
-}
-.kecil {
-  @apply block text-body-sm font-normal text-on-surface-variant;
-}
 .alasan {
   overflow-wrap: anywhere;
 }
-th {
-  @apply px-3 py-3;
-}
-td {
-  @apply px-3 py-3.5 align-top;
-}
-tbody tr {
-  @apply transition-colors hover:bg-surface-container-low/60;
-}
-tbody tr + tr {
-  @apply border-t border-surface-container;
-}
-@media (max-width: 1023px) {
-  thead {
-    @apply sr-only;
-  }
-  tbody tr {
-    @apply grid grid-cols-1 gap-3 p-4 sm:grid-cols-2;
-  }
-  td {
-    @apply p-0;
-  }
-}
-
-.aksi {
-  @apply flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-surface-container-high px-3 py-2 text-label-md text-primary transition duration-200 hover:bg-surface-container-highest active:scale-95;
-}
-.aksi.setuju {
-  @apply bg-secondary text-on-secondary hover:bg-primary hover:shadow-md lg:px-2;
-}
-.aksi.tolak {
-  @apply text-error hover:bg-error-container hover:text-on-error-container lg:px-2;
-}
-.tombol {
-  @apply flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-secondary px-5 py-2.5 text-label-lg whitespace-nowrap text-on-secondary transition duration-200 hover:bg-primary hover:shadow-lg active:scale-95 disabled:pointer-events-none disabled:opacity-50;
-}
-.tombol.muda {
-  @apply bg-surface-container-high text-primary hover:bg-surface-container-highest hover:shadow-none;
-}
-.tombol.bahaya {
-  @apply bg-error text-on-error hover:bg-on-error-container;
-}
-.tutup {
-  @apply flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-fixed-dim transition-colors hover:bg-primary-container hover:text-on-primary;
-}
-button:focus-visible {
-  outline: 2px solid var(--color-secondary);
-  outline-offset: 2px;
-}
-
 .rincian {
   @apply grid gap-space-md rounded-lg bg-surface-container-low p-space-md sm:grid-cols-2;
 }
@@ -583,20 +449,5 @@ button:focus-visible {
 }
 .rincian dd:not(.kecil, .text-headline-sm) {
   @apply text-label-lg text-primary;
-}
-
-dialog[open] {
-  animation: kapalku-fade-in 0.2s ease-out;
-}
-.pesan-enter-active,
-.pesan-leave-active {
-  transition:
-    opacity 0.25s,
-    transform 0.25s;
-}
-.pesan-enter-from,
-.pesan-leave-to {
-  opacity: 0;
-  transform: translateY(12px);
 }
 </style>
