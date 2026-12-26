@@ -102,7 +102,8 @@ async function kirim() {
     @coba-lagi="(booking.muatJadwal(), muatKursi())"
     @kirim="kirim"
   >
-    <section v-if="pemesan" class="kartu">
+    <!-- Di loket, yang login adalah petugas, bukan pemesan -->
+    <section v-if="pemesan && pemesan.role !== 'PETUGAS'" class="kartu">
       <h2 class="judul">
         <span class="ikon" aria-hidden="true"
           ><span class="material-symbols-outlined">badge</span></span
