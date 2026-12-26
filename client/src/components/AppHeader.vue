@@ -26,10 +26,13 @@ const inisial = computed(() => (auth.user?.name || '?').charAt(0).toUpperCase())
 // Isi menu akun tergantung role
 const menuAkun = computed(() => {
   if (auth.role === 'ADMIN')
-    return { label: 'Dashboard Admin', icon: 'dashboard', to: { name: 'admin-dashboard' } }
+    return [{ label: 'Dashboard Admin', icon: 'dashboard', to: { name: 'admin-dashboard' } }]
   if (auth.role === 'PETUGAS')
-    return { label: 'Scan Check-in', icon: 'qr_code_scanner', to: { name: 'scan-checkin' } }
-  return { label: 'Riwayat Pesanan', icon: 'history', to: { name: 'booking-history' } }
+    return [
+      { label: 'Loket Tunai', icon: 'point_of_sale', to: { name: 'loket' } },
+      { label: 'Scan Check-in', icon: 'qr_code_scanner', to: { name: 'scan-checkin' } },
+    ]
+  return [{ label: 'Riwayat Pesanan', icon: 'history', to: { name: 'booking-history' } }]
 })
 
 function tutupSemua() {
@@ -176,9 +179,9 @@ onBeforeUnmount(() => {
             id="menuAkun"
             class="absolute right-0 mt-2 flex w-56 flex-col rounded-lg bg-surface-container-lowest p-1.5 shadow-[0_8px_30px_rgba(15,41,66,0.18)]"
           >
-            <router-link :to="menuAkun.to" class="item-akun">
-              <span class="material-symbols-outlined" aria-hidden="true">{{ menuAkun.icon }}</span>
-              {{ menuAkun.label }}
+            <router-link v-for="m in menuAkun" :key="m.label" :to="m.to" class="item-akun">
+              <span class="material-symbols-outlined" aria-hidden="true">{{ m.icon }}</span>
+              {{ m.label }}
             </router-link>
             <button type="button" class="item-akun" @click="keluar">
               <span class="material-symbols-outlined" aria-hidden="true">logout</span>
@@ -221,9 +224,11 @@ onBeforeUnmount(() => {
         Bantuan 24 Jam
       </button>
       <template v-if="auth.isLoggedIn">
-        <router-link v-if="auth.role !== 'USER'" :to="menuAkun.to" class="item-hp">{{
-          menuAkun.label
-        }}</router-link>
+        <template v-if="auth.role !== 'USER'">
+          <router-link v-for="m in menuAkun" :key="m.label" :to="m.to" class="item-hp">{{
+            m.label
+          }}</router-link>
+        </template>
         <button type="button" class="item-hp text-left" @click="keluar">
           Keluar ({{ auth.user?.name }})
         </button>

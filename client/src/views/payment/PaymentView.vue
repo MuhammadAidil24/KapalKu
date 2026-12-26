@@ -37,7 +37,7 @@ const keadaan = computed(() => {
   return kelompok(pesanan.value, sekarang.value) // MENUNGGU atau BATAL
 })
 
-// Setelah popup pernah dibuka, status dicek tiap 5 detik sampai server memberi keputusan
+// Status dicek tiap 5 detik, jadi pembayaran online maupun tunai di loket langsung terlihat
 const mengecek = ref(false)
 async function cekStatus() {
   if (mengecek.value) return
@@ -58,7 +58,7 @@ onMounted(() => {
   detak = setInterval(() => (sekarang.value = Date.now()), 1000)
   pengecek = setInterval(() => {
     const p = pesanan.value
-    if (p?.status === 'PENDING' && p.payment && !document.hidden) cekStatus()
+    if (p?.status === 'PENDING' && !document.hidden) cekStatus()
   }, 5000)
 })
 onBeforeUnmount(() => {
@@ -270,6 +270,16 @@ const caraBayar = [
                   </li>
                 </ol>
               </div>
+
+              <p class="flex items-start gap-3 rounded-lg bg-surface-container-low px-4 py-3">
+                <span class="material-symbols-outlined text-secondary" aria-hidden="true"
+                  >storefront</span
+                >
+                <span class="text-body-md">
+                  Mau bayar tunai? Tunjukkan kode booking <strong>{{ pesanan.code }}</strong> ke
+                  petugas loket sebelum waktunya habis.
+                </span>
+              </p>
             </section>
 
             <!-- Hasil akhir -->

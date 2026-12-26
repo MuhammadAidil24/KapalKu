@@ -61,6 +61,32 @@ exports.cekStatus = async (orderId) => {
   return isi;
 };
 
+// Menutup pembayaran online karena pembeli jadi membayar tunai di loket.
+// Selesai tanpa error berarti pesanan ini sudah tidak bisa dibayar online
+exports.tutupTransaksi = async (orderId, token) => {
+  const transaksi = await exports.cekStatus(orderId);
+  const mati = ["deny", "cancel", "expire", "failure"];
+  if (transaksi && !mati.includes(transaksi.transaction_status)) {
+    const { isi } = await panggil(
+      `${alamat("api")}/v2/${encodeURIComponent(orderId)}/cancel`,
+      { method: "POST" },
+    );
+    if (isi.status_code !== "200")
+      throw new Error(`Midtrans menolak pembatalan: ${isi.status_message}`);
+  }
+
+  // Popup yang masih terbuka juga ditutup, supaya tidak dipakai memilih cara bayar lain
+  const { status, isi } = await panggil(
+    `${alamat("app")}/snap/v1/transactions/${encodeURIComponent(token)}/cancel`,
+    { method: "POST" },
+  );
+  const pesan = JSON.stringify(isi.error_messages || isi);
+  const tertutup =
+    isi.canceled_at || transaksi || /already cancell?ed|not found/i.test(pesan);
+  if (!tertutup)
+    throw new Error(`Popup Midtrans gagal ditutup (${status}): ${pesan}`);
+};
+
 // Memastikan notifikasi benar-benar dikirim Midtrans, bukan orang iseng
 exports.tandaTanganSah = (n) => {
   const hitung = crypto
