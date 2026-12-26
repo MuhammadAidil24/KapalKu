@@ -1,6 +1,7 @@
 const prisma = require("../../config/prisma");
 const midtrans = require("./midtrans");
 const { BookingError, detailBooking } = require("../booking/booking.service");
+const { terbitkanTiket } = require("../checkin/tiket");
 
 // Nomor pesanan di Midtrans = kode booking. Satu booking hanya punya satu transaksi,
 // jadi tidak mungkin terbayar dua kali. Token popup disimpan di Payment.externalRef
@@ -75,6 +76,7 @@ async function catatLunas(booking) {
       where: { id: booking.id, status: "PENDING" },
       data: { status: "PAID" },
     });
+    if (lunas.count === 1) return terbitkanTiket(tx, booking);
     // Terlanjur batal atau hangus: kursinya sudah dilepas, jadi uangnya dikembalikan
     if (lunas.count === 0)
       await tx.refund.create({
@@ -92,7 +94,7 @@ async function catatLunas(booking) {
 exports.sinkronkan = async (code) => {
   const booking = await prisma.booking.findUnique({
     where: { code },
-    include: { payment: true },
+    include: { payment: true, schedule: true },
   });
   if (!booking?.payment?.externalRef || booking.payment.status === "SUCCESS")
     return;
