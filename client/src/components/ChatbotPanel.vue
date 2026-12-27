@@ -1,289 +1,345 @@
 <script setup>
-// Contoh tampilan chatbot, dipindahkan dari halaman Cari Tiket.
-// Jawabannya masih teks contoh, belum tersambung ke AI atau data asli.
-import { onMounted, onBeforeUnmount } from 'vue'
-import { botTerbuka } from '@/components/statusChatbot'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { botMengetik, botTerbuka, percakapan } from '@/components/statusChatbot'
+import { tanyaChatbot } from '@/services/chatbotService'
+import { angka, hariSingkat, jam, rupiah } from '@/utils/format'
 
-let legacyScripts = []
+const MAKS_PESAN = 300 // sama dengan batas di server
 
-onMounted(() => {
-  const scripts = [
-    '',
-    '    function minimizeChatbot() {',
-    "      const panel = document.getElementById('kapalku-bot-panel');",
-    '      if (panel) {',
-    "        panel.classList.toggle('translate-y-80');",
-    '      }',
-    '    }',
-    '',
-    '    function closeChatbot() {',
-    "      const panel = document.getElementById('kapalku-bot-panel');",
-    '      if (panel) {',
-    "        panel.style.display = 'none';",
-    '      }',
-    '    }',
-    '',
-    '    function sendQuickReply(btn) {',
-    '      const queryText = btn.innerText.trim();',
-    "      const chatBody = document.querySelector('#kapalku-bot-panel .bg-surface');",
-    '      if (!chatBody) return;',
-    '',
-    '      // User Bubble',
-    "      const userBubble = document.createElement('div');",
-    "      userBubble.className = 'flex justify-end gap-2.5';",
-    '      userBubble.innerHTML = `',
-    '        <div class="rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-on-primary font-body-md text-body-md max-w-[80%]">',
-    '          ${queryText}',
-    '        </div>',
-    '      `;',
-    '      chatBody.appendChild(userBubble);',
-    '',
-    '      // AI Response with slight delay',
-    '      setTimeout(() => {',
-    "        const botReply = document.createElement('div');",
-    "        botReply.className = 'flex items-start gap-2.5';",
-    "        let responseMsg = 'Sedang mengecek data maritim BMKG terkini untuk lintasan Anda...';",
-    "        if (queryText.includes('Cek Ombak')) {",
-    "          responseMsg = 'Status BMKG Maritim: Selat Sunda (Merak-Bakauheni) tinggi gelombang 0.5 - 1.25m (Kategori Rendah & Aman). Seluruh dermaga beroperasi normal.';",
-    "        } else if (queryText.includes('Mobil')) {",
-    "          responseMsg = 'Persyaratan bawa kendaraan: Siapkan STNK asli aktif, e-KTP pengemudi, dan pastikan dimensi kendaraan sesuai golongan saat booking tiket.';",
-    "        } else if (queryText.includes('Reschedule')) {",
-    '          responseMsg = \'Reschedule dapat dilakukan maksimal 2 jam sebelum jam keberangkatan kapal yang dipilih via menu "Riwayat Pesanan".\';',
-    '        }',
-    '',
-    '        botReply.innerHTML = `',
-    '          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">',
-    '            <span class="material-symbols-outlined text-[16px]">directions_boat</span>',
-    '          </div>',
-    '          <div class="flex flex-col gap-1 max-w-[85%]">',
-    '            <span class="font-label-sm text-label-sm text-on-surface-variant">KapalKu Bot</span>',
-    '            <div class="rounded-2xl rounded-tl-sm bg-surface-container-lowest p-3.5 shadow-sm text-on-surface font-body-md text-body-md leading-relaxed">',
-    '              ${responseMsg}',
-    '            </div>',
-    '          </div>',
-    '        `;',
-    '        chatBody.appendChild(botReply);',
-    '        chatBody.scrollTop = chatBody.scrollHeight;',
-    '      }, 500);',
-    '',
-    '      chatBody.scrollTop = chatBody.scrollHeight;',
-    '    }',
-    '',
-    '    function sendCustomMessage() {',
-    "      const input = document.getElementById('chat-input-field');",
-    '      if (!input || !input.value.trim()) return;',
-    '',
-    '      const messageText = input.value.trim();',
-    "      input.value = '';",
-    '',
-    "      const chatBody = document.querySelector('#kapalku-bot-panel .bg-surface');",
-    '      if (!chatBody) return;',
-    '',
-    "      const userBubble = document.createElement('div');",
-    "      userBubble.className = 'flex justify-end gap-2.5';",
-    '      userBubble.innerHTML = `',
-    '        <div class="rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-on-primary font-body-md text-body-md max-w-[80%]">',
-    '          ${messageText}',
-    '        </div>',
-    '      `;',
-    '      chatBody.appendChild(userBubble);',
-    '',
-    '      setTimeout(() => {',
-    "        const botReply = document.createElement('div');",
-    "        botReply.className = 'flex items-start gap-2.5';",
-    '        botReply.innerHTML = `',
-    '          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">',
-    '            <span class="material-symbols-outlined text-[16px]">directions_boat</span>',
-    '          </div>',
-    '          <div class="flex flex-col gap-1 max-w-[85%]">',
-    '            <span class="font-label-sm text-label-sm text-on-surface-variant">KapalKu Bot</span>',
-    '            <div class="rounded-2xl rounded-tl-sm bg-surface-container-lowest p-3.5 shadow-sm text-on-surface font-body-md text-body-md leading-relaxed">',
-    '              Terima kasih! Tim operasional pelabuhan kami siap membantu Anda terkait "${messageText}". Anda juga dapat menghubungi Call Center 24 Jam di 1500-728.',
-    '            </div>',
-    '          </div>',
-    '        `;',
-    '        chatBody.appendChild(botReply);',
-    '        chatBody.scrollTop = chatBody.scrollHeight;',
-    '      }, 600);',
-    '',
-    '      chatBody.scrollTop = chatBody.scrollHeight;',
-    '    }',
-    '',
-    '    // Enter key support for chatbot input',
-    "    document.getElementById('chat-input-field')?.addEventListener('keypress', function(e) {",
-    "      if (e.key === 'Enter') {",
-    '        sendCustomMessage();',
-    '      }',
-    '    });',
-    '  ',
-  ].join('\n')
+const pertanyaanCepat = [
+  ['calendar_month', 'Jadwal ke Selatpanjang besok'],
+  ['sell', 'Tiket paling murah'],
+  ['currency_exchange', 'Aturan refund'],
+  ['package_2', 'Tarif kirim barang'],
+]
+const tautan = {
+  RIWAYAT: { label: 'Buka Riwayat Pesanan', to: { name: 'booking-history' } },
+  JADWAL: { label: 'Lihat semua jadwal', to: { name: 'schedule-result' } },
+}
 
-  if (scripts.trim()) {
-    const script = document.createElement('script')
-    script.textContent = scripts
-    document.body.appendChild(script)
-    legacyScripts.push(script)
+const isi = ref('')
+const kotakPesan = ref(null)
+const kolom = ref(null)
+
+const bisaDipesan = (j) => j.status !== 'CANCELLED' && j.availableSeats > 0
+const keterangan = (j) => {
+  if (j.status === 'CANCELLED') return 'Batal berangkat'
+  if (j.availableSeats === 0) return 'Penuh'
+  return `Sisa ${angka(j.availableSeats)} ${/jelatik/i.test(j.ship) ? 'kamar' : 'kursi'}`
+}
+
+async function kirim(teks) {
+  const pesan = teks.trim()
+  if (!pesan || botMengetik.value) return
+  const riwayat = percakapan.value
+    .filter((p) => !p.gagal)
+    .slice(-6)
+    .map(({ dari, teks }) => ({ dari, teks }))
+  const punyaku = percakapan.value // kalau chat dibersihkan, jawaban lama tidak ikut masuk
+  punyaku.push({ dari: 'USER', teks: pesan })
+  isi.value = ''
+  botMengetik.value = true
+  try {
+    const { data } = await tanyaChatbot(pesan, riwayat)
+    const { jawaban, jadwal, halaman } = data.data
+    punyaku.push({ dari: 'BOT', teks: jawaban, jadwal, halaman })
+  } catch (e) {
+    punyaku.at(-1).gagal = true // tidak ikut dikirim sebagai riwayat
+    punyaku.push({
+      dari: 'BOT',
+      gagal: true,
+      teks: e.response?.data?.message || 'Server tidak bisa dihubungi. Coba lagi sebentar, ya.',
+    })
+  } finally {
+    botMengetik.value = false
   }
+}
+
+// Selalu perlihatkan pesan terbaru
+async function gulirKeBawah() {
+  await nextTick()
+  const kotak = kotakPesan.value
+  kotak?.scrollTo({ top: kotak.scrollHeight, behavior: 'smooth' })
+}
+watch([() => percakapan.value.length, botMengetik], gulirKeBawah)
+watch(botTerbuka, async (terbuka) => {
+  if (!terbuka) return
+  await gulirKeBawah()
+  // Di HP keyboard tidak langsung dimunculkan supaya chat tidak tertutup
+  if (matchMedia('(min-width: 640px)').matches) kolom.value?.focus()
 })
 
+const tekanEsc = (e) => {
+  if (e.key === 'Escape') botTerbuka.value = false
+}
+onMounted(() => document.addEventListener('keydown', tekanEsc))
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', tekanEsc)
   botTerbuka.value = false
-  legacyScripts.forEach((script) => script.remove())
-  legacyScripts = []
 })
 </script>
 
 <template>
   <div>
-    <div
-      class="fixed bottom-24 right-6 z-50 w-84 sm:w-96 rounded-2xl bg-surface-container-lowest shadow-[0_16px_40px_rgba(15,41,66,0.18)] border border-surface-container overflow-hidden transition-all duration-300"
-      id="kapalku-bot-panel"
-      v-show="botTerbuka"
-    >
-      <!-- Chatbot Header -->
-
-      <div class="flex items-center justify-between bg-primary p-4 text-on-primary">
-        <div class="flex items-center gap-3">
-          <div
-            class="relative flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-on-secondary"
-          >
-            <span class="material-symbols-outlined text-[22px]"> smart_toy </span>
+    <Transition name="panel">
+      <section
+        v-if="botTerbuka"
+        id="kapalku-bot-panel"
+        class="fixed right-4 bottom-20 z-50 flex h-[min(36rem,calc(100dvh-10.5rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-surface-container bg-surface-container-lowest shadow-[0_16px_40px_rgba(15,41,66,0.18)] sm:right-6 sm:bottom-24"
+        aria-label="Chat KapalKu Bot"
+      >
+        <header class="flex items-center justify-between bg-primary p-4 text-on-primary">
+          <div class="flex items-center gap-3">
             <span
-              class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#166534] border-2 border-primary"
+              class="relative flex h-10 w-10 items-center justify-center rounded-xl bg-secondary"
+              aria-hidden="true"
             >
-            </span>
-          </div>
-          <div class="flex flex-col">
-            <div class="flex items-center gap-1.5">
-              <span class="font-headline-sm text-headline-sm text-on-primary leading-none">
-                KapalKu AI
-              </span>
+              <span class="material-symbols-outlined text-[22px]">smart_toy</span>
               <span
-                class="rounded bg-surface-container-lowest/20 px-1.5 py-0.5 font-label-sm text-label-sm text-tertiary-fixed"
-              >
-                Online
-              </span>
-            </div>
-            <span class="font-label-sm text-label-sm text-surface-variant">
-              Asisten Navigasi &amp; Penyeberangan
+                class="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-primary bg-tertiary-fixed-dim"
+              ></span>
             </span>
-          </div>
-        </div>
-        <div class="flex items-center gap-1">
-          <button
-            aria-label="Kecilkan chat"
-            class="p-1 rounded text-surface-variant hover:text-on-primary transition-colors"
-            onclick="minimizeChatbot()"
-            type="button"
-          >
-            <span class="material-symbols-outlined text-[20px]"> minimize </span>
-          </button>
-          <button
-            aria-label="Tutup chat"
-            class="p-1 rounded text-surface-variant hover:text-on-primary transition-colors"
-            @click="botTerbuka = false"
-            type="button"
-          >
-            <span class="material-symbols-outlined text-[20px]"> close </span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Chat Messages Body -->
-
-      <div class="p-4 bg-surface flex flex-col gap-3 max-h-80 overflow-y-auto">
-        <!-- Timestamp Marker -->
-
-        <div class="text-center">
-          <span class="font-label-sm text-label-sm text-outline-variant">
-            Hari ini • 10:24 WIB
-          </span>
-        </div>
-
-        <!-- AI Incoming Message -->
-
-        <div class="flex items-start gap-2.5">
-          <div
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container"
-          >
-            <span class="material-symbols-outlined text-[16px]"> directions_boat </span>
-          </div>
-          <div class="flex flex-col gap-1 max-w-[85%]">
-            <span class="font-label-sm text-label-sm text-on-surface-variant"> KapalKu Bot </span>
-            <div
-              class="rounded-2xl rounded-tl-sm bg-surface-container-lowest p-3.5 shadow-sm text-on-surface font-body-md text-body-md leading-relaxed"
-            >
-              Halo! 👋 Mau cek jadwal kapal cuaca hari ini atau bantuan reservasi kendaraan
-              melintasi Selat Sunda?
+            <div>
+              <h2 class="text-headline-sm leading-tight">KapalKu Bot</h2>
+              <p class="text-body-sm text-surface-variant">Tanya jadwal, harga, dan refund</p>
             </div>
           </div>
-        </div>
-
-        <!-- Quick Action Pill Buttons -->
-
-        <div class="flex flex-col gap-1.5 pl-9 mt-1">
-          <span class="font-label-sm text-label-sm text-on-surface-variant font-semibold">
-            Pertanyaan Cepat:
-          </span>
-          <div class="flex flex-wrap gap-1.5">
+          <div class="flex items-center gap-1">
             <button
-              class="rounded-full bg-surface-container px-3 py-1.5 font-label-sm text-label-sm text-primary hover:bg-secondary hover:text-on-secondary transition-colors text-left flex items-center gap-1"
-              onclick="sendQuickReply(this)"
+              v-if="percakapan.length"
               type="button"
+              class="tombol-kepala"
+              aria-label="Mulai chat baru"
+              title="Mulai chat baru"
+              :disabled="botMengetik"
+              @click="percakapan = []"
             >
-              <span class="material-symbols-outlined text-[14px]"> tsunami </span>
-              Cek Ombak Merak
+              <span class="material-symbols-outlined text-[20px]">restart_alt</span>
             </button>
             <button
-              class="rounded-full bg-surface-container px-3 py-1.5 font-label-sm text-label-sm text-primary hover:bg-secondary hover:text-on-secondary transition-colors text-left flex items-center gap-1"
-              onclick="sendQuickReply(this)"
               type="button"
+              class="tombol-kepala"
+              aria-label="Tutup chat"
+              title="Tutup chat"
+              @click="botTerbuka = false"
             >
-              <span class="material-symbols-outlined text-[14px]"> directions_car </span>
-              Syarat Bawa Mobil
-            </button>
-            <button
-              class="rounded-full bg-surface-container px-3 py-1.5 font-label-sm text-label-sm text-primary hover:bg-secondary hover:text-on-secondary transition-colors text-left flex items-center gap-1"
-              onclick="sendQuickReply(this)"
-              type="button"
-            >
-              <span class="material-symbols-outlined text-[14px]"> autorenew </span>
-              Cara Reschedule
+              <span class="material-symbols-outlined text-[20px]">close</span>
             </button>
           </div>
-        </div>
-      </div>
+        </header>
 
-      <!-- Chat Input Field Footer -->
-
-      <div
-        class="p-3 bg-surface-container-lowest border-t border-surface-container flex items-center gap-2"
-      >
-        <input
-          class="flex-1 rounded-xl bg-surface-container-low px-3.5 py-2 font-body-sm text-body-sm text-on-surface outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary transition-all"
-          id="chat-input-field"
-          placeholder="Ketik pesan atau nomor manifest..."
-          type="text"
-        />
-        <button
-          aria-label="Kirim Pesan"
-          class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F97316] text-white hover:bg-[#EA580C] transition-colors shadow-sm"
-          onclick="sendCustomMessage()"
-          type="button"
+        <div
+          ref="kotakPesan"
+          class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain bg-surface p-4"
+          role="log"
+          aria-live="polite"
         >
-          <span class="material-symbols-outlined text-[18px]"> send </span>
-        </button>
-      </div>
-    </div>
-    <aside class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
-      <button
-        class="flex items-center gap-2.5 px-4 py-3 rounded-full bg-primary-container text-on-primary shadow-[0_12px_28px_-4px_rgba(15,41,66,0.24)] hover:bg-primary transition-all"
-        type="button"
-        @click="botTerbuka = !botTerbuka"
-      >
-        <span class="material-symbols-outlined text-[20px]"> support_agent </span>
-        <span class="font-label-lg text-label-lg max-sm:sr-only"> KapalKu Bot / Tanya CS </span>
-      </button>
-    </aside>
+          <div class="flex items-start gap-2.5">
+            <span class="wajah" aria-hidden="true">
+              <span class="material-symbols-outlined text-[16px]">directions_boat</span>
+            </span>
+            <p class="gelembung-bot">
+              Halo! 👋 Aku bisa bantu cek jadwal, harga, sisa kursi, kirim barang, pembayaran, dan
+              refund.
+            </p>
+          </div>
+
+          <div v-if="!percakapan.length" class="flex flex-wrap gap-1.5 pl-9">
+            <button
+              v-for="[ikon, teks] in pertanyaanCepat"
+              :key="teks"
+              type="button"
+              class="flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-left text-label-md text-primary transition-all duration-200 hover:-translate-y-0.5 hover:bg-secondary hover:text-on-secondary hover:shadow-sm active:translate-y-0"
+              @click="kirim(teks)"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
+                ikon
+              }}</span>
+              {{ teks }}
+            </button>
+          </div>
+
+          <template v-for="(p, i) in percakapan" :key="i">
+            <p
+              v-if="p.dari === 'USER'"
+              class="muncul max-w-[85%] self-end rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-body-md wrap-anywhere text-on-primary"
+            >
+              {{ p.teks }}
+            </p>
+            <div v-else class="muncul flex items-start gap-2.5">
+              <span class="wajah" aria-hidden="true">
+                <span class="material-symbols-outlined text-[16px]">directions_boat</span>
+              </span>
+              <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
+                <p class="gelembung-bot" :class="{ 'bg-error-container!': p.gagal }">
+                  {{ p.teks }}
+                </p>
+
+                <article
+                  v-for="j in p.jadwal"
+                  :key="j.id"
+                  class="w-full rounded-xl border border-surface-container-high bg-surface-container-lowest p-3 transition-all duration-200 hover:border-secondary hover:shadow-md"
+                >
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h3 class="text-label-lg text-primary">{{ j.ship }}</h3>
+                    <span class="text-label-lg whitespace-nowrap text-secondary">{{
+                      rupiah(j.price)
+                    }}</span>
+                  </div>
+                  <p class="mt-1 text-body-sm text-on-surface">
+                    {{ j.origin }} ke {{ j.destination }}
+                  </p>
+                  <p class="text-body-sm text-on-surface-variant">
+                    {{ hariSingkat(j.departureAt) }}, {{ jam(j.departureAt) }} WIB<template
+                      v-if="j.status === 'DELAYED'"
+                    >
+                      (ditunda)</template
+                    >
+                  </p>
+                  <div class="mt-2 flex items-center justify-between gap-2">
+                    <span
+                      class="text-label-md"
+                      :class="bisaDipesan(j) ? 'text-on-tertiary-fixed-variant' : 'text-error'"
+                      >{{ keterangan(j) }}</span
+                    >
+                    <router-link
+                      v-if="bisaDipesan(j)"
+                      :to="{
+                        name: 'booking-passenger',
+                        query: { scheduleId: j.id, jumlah: 1 },
+                      }"
+                      class="rounded-lg bg-secondary px-3 py-1.5 text-label-md text-on-secondary transition-all duration-200 hover:bg-primary hover:shadow-sm active:scale-95"
+                      :aria-label="`Pesan ${j.ship} jam ${jam(j.departureAt)}`"
+                      >Pesan</router-link
+                    >
+                  </div>
+                </article>
+
+                <router-link
+                  v-if="tautan[p.halaman]"
+                  :to="tautan[p.halaman].to"
+                  class="group flex items-center gap-1 text-label-md text-secondary hover:underline"
+                >
+                  {{ tautan[p.halaman].label }}
+                  <span
+                    class="material-symbols-outlined text-[16px] transition-transform duration-200 group-hover:translate-x-1"
+                    aria-hidden="true"
+                    >arrow_forward</span
+                  >
+                </router-link>
+              </div>
+            </div>
+          </template>
+
+          <div v-if="botMengetik" class="muncul flex items-start gap-2.5">
+            <span class="wajah" aria-hidden="true">
+              <span class="material-symbols-outlined text-[16px]">directions_boat</span>
+            </span>
+            <p class="gelembung-bot flex items-center gap-1 py-4!">
+              <span class="sr-only">KapalKu Bot sedang mengetik</span>
+              <span v-for="n in 3" :key="n" class="titik-ketik" aria-hidden="true"></span>
+            </p>
+          </div>
+        </div>
+
+        <form
+          class="border-t border-surface-container bg-surface-container-lowest p-3"
+          @submit.prevent="kirim(isi)"
+        >
+          <div class="flex items-center gap-2">
+            <!-- 16px di HP supaya iPhone tidak memperbesar layar saat mengetik -->
+            <input
+              ref="kolom"
+              v-model="isi"
+              type="text"
+              class="min-w-0 flex-1 rounded-xl bg-surface-container-low px-3.5 py-2 text-[16px] text-on-surface transition-all outline-none hover:bg-surface-container focus:bg-surface-container-lowest focus:ring-2 focus:ring-secondary sm:text-body-md"
+              placeholder="Tulis pertanyaanmu..."
+              aria-label="Tulis pertanyaan"
+              autocomplete="off"
+              :maxlength="MAKS_PESAN"
+            />
+            <button
+              type="submit"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F97316] text-white shadow-sm transition-all duration-200 hover:bg-[#EA580C] hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Kirim pertanyaan"
+              :disabled="!isi.trim() || botMengetik"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+            </button>
+          </div>
+          <p class="mt-2 text-center text-body-sm text-on-surface-variant">
+            Jawaban bot bisa keliru. Jangan tulis data pribadi di sini.
+          </p>
+        </form>
+      </section>
+    </Transition>
+
+    <button
+      type="button"
+      class="fixed right-4 bottom-4 z-50 flex items-center gap-2.5 rounded-full bg-primary-container px-4 py-3 text-on-primary shadow-[0_12px_28px_-4px_rgba(15,41,66,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary active:translate-y-0 sm:right-6 sm:bottom-6"
+      :aria-expanded="botTerbuka"
+      aria-controls="kapalku-bot-panel"
+      @click="botTerbuka = !botTerbuka"
+    >
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">support_agent</span>
+      <span class="text-label-lg max-sm:sr-only">Tanya KapalKu Bot</span>
+    </button>
   </div>
 </template>
+
+<style scoped>
+@reference '../assets/main.css';
+
+.tombol-kepala {
+  @apply flex h-9 w-9 items-center justify-center rounded-lg text-surface-variant transition-colors duration-200 hover:bg-surface-container-lowest/15 hover:text-on-primary disabled:opacity-40;
+}
+.wajah {
+  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container;
+}
+.gelembung-bot {
+  @apply rounded-2xl rounded-tl-sm bg-surface-container-lowest px-3.5 py-2.5 text-body-md wrap-anywhere whitespace-pre-line text-on-surface shadow-sm;
+}
+
+.panel-enter-active,
+.panel-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.panel-enter-from,
+.panel-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+.muncul {
+  animation: muncul 0.25s ease;
+}
+@keyframes muncul {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.titik-ketik {
+  @apply h-1.5 w-1.5 rounded-full bg-secondary;
+  animation: ketik 1s infinite ease-in-out;
+}
+.titik-ketik:nth-child(3) {
+  animation-delay: 0.15s;
+}
+.titik-ketik:nth-child(4) {
+  animation-delay: 0.3s;
+}
+@keyframes ketik {
+  50% {
+    opacity: 0.3;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .muncul,
+  .titik-ketik {
+    animation: none;
+  }
+}
+</style>
