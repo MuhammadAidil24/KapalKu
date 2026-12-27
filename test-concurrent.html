@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Concurrent Booking Test</title>
+  <style>
+    body { font-family: monospace; padding: 20px; background: #1e1e1e; color: #d4d4d4; }
+    button { padding: 10px 20px; font-size: 16px; cursor: pointer; margin: 10px 0; }
+    input { padding: 8px; font-size: 14px; width: 400px; margin: 5px 0; }
+    .result { margin: 10px 0; padding: 10px; border-radius: 4px; }
+    .success { background: #1a472a; border: 1px solid #2ea043; }
+    .error { background: #3c1f1f; border: 1px solid #da3633; }
+    label { display: block; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>🧪 Test Concurrent Booking</h1>
+  
+  <div>
+    <label>Server URL:</label>
+    <input id="baseUrl" value="http://localhost:3000" />
+    
+    <label>Email:</label>
+    <input id="email" value="test@kapalku.com" />
+    
+    <label>Password:</label>
+    <input id="password" type="password" value="test123" />
+    
+    <button onclick="login()">🔐 Login</button>
+    <div id="loginResult"></div>
+  </div>
+
+  <hr>
+
+  <div>
+    <label>Schedule ID:</label>
+    <input id="scheduleId" type="number" value="1" />
+    
+    <label>Seat 1:</label>
+    <input id="seat1" value="A1" />
+    
+    <label>Seat 2:</label>
+    <input id="seat2" value="A2" />
+    
+    <button onclick="testConcurrent()">🚀 Test Concurrent (2 requests bersamaan)</button>
+  </div>
+
+  <h2>Results:</h2>
+  <div id="results"></div>
+
+  <script>
+    let token = null;
+
+    async function login() {
+      const baseUrl = document.getElementById('baseUrl').value;
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const resultDiv = document.getElementById('loginResult');
+
+      try {
+        const res = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        
+        if (data.data?.token) {
+          token = data.data.token;
+          resultDiv.innerHTML = `<div class="result success">✅ Login sukses! Token: ${token.substring(0, 20)}...</div>`;
+        } else {
+          resultDiv.innerHTML = `<div class="result error">❌ ${data.message || 'Login gagal'}</div>`;
+        }
+      } catch (err) {
+        resultDiv.innerHTML = `<div class="result error">❌ Error: ${err.message}</div>`;
+      }
+    }
+
+    async function bookSeat(seatNumber) {
+      const baseUrl = document.getElementById('baseUrl').value;
+      const scheduleId = parseInt(document.getElementById('scheduleId').value);
+      
+      const start = performance.now();
+      try {
+        const res = await fetch(`${baseUrl}/api/bookings/passenger`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            scheduleId,
+            passengers: [{
+              name: `Test ${seatNumber}`,
+              gender: 'LAKI_LAKI',
+              age: 30,
+              seatNumber
+            }]
+          })
+        });
+        const data = await res.json();
+        const elapsed = (performance.now() - start).toFixed(0);
+        
+        return { 
+          status: res.status, 
+          seat: seatNumber, 
+          data, 
+          elapsed,
+          success: res.status === 201 
+        };
+      } catch (err) {
+        const elapsed = (performance.now() - start).toFixed(0);
+        return { 
+          status: 0, 
+          seat: seatNumber, 
+          error: err.message, 
+          elapsed,
+          success: false 
+        };
+      }
+    }
+
+    async function testConcurrent() {
+      if (!token) {
+        alert('Login dulu!');
+        return;
+      }
+
+      const seat1 = document.getElementById('seat1').value;
+      const seat2 = document.getElementById('seat2').value;
+      const resultsDiv = document.getElementById('results');
+      
+      resultsDiv.innerHTML = '<div class="result">⏳ Running concurrent requests...</div>';
+      
+      const start = performance.now();
+      
+      // Run 2 requests TRULY simultaneously
+      const [result1, result2] = await Promise.all([
+        bookSeat(seat1),
+        bookSeat(seat2)
+      ]);
+      
+      const totalElapsed = (performance.now() - start).toFixed(0);
+      
+      let html = '<h3>Request Results:</h3>';
+      
+      [result1, result2].forEach((r, i) => {
+        const cls = r.success ? 'success' : 'error';
+        const icon = r.success ? '✅' : '❌';
+        html += `<div class="result ${cls}">
+          <strong>${icon} Request ${i + 1} (${r.seat}):</strong> ${r.status} - ${r.elapsed}ms<br>
+          ${r.error ? `Error: ${r.error}` : ''}
+          ${r.data?.message ? `Message: ${r.data.message}` : ''}
+          ${r.data?.data?.code ? `Code: ${r.data.data.code}` : ''}
+        </div>`;
+      });
+      
+      const successCount = [result1, result2].filter(r => r.success).length;
+      const failCount = 2 - successCount;
+      
+      html += `<div class="result">
+        <strong>Summary:</strong><br>
+        ⏱️ Total time: ${totalElapsed}ms<br>
+        ✅ Successful: ${successCount}<br>
+        ❌ Failed: ${failCount}<br>
+      </div>`;
+      
+      if (successCount === 1 && failCount === 1) {
+        html += '<div class="result success"><strong>🎉 TEST PASSED!</strong><br>Transaction working correctly. Only 1 booking succeeded.</div>';
+      } else if (successCount === 2) {
+        html += '<div class="result error"><strong>⚠️ TEST FAILED!</strong><br>Race condition detected! Both bookings succeeded (double booking).</div>';
+      } else {
+        html += '<div class="result error"><strong>⚠️ UNEXPECTED RESULT</strong><br>Check if both requests failed.</div>';
+      }
+      
+      resultsDiv.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
