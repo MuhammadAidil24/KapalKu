@@ -1,644 +1,489 @@
-﻿
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import { useBookingStore } from '@/stores/booking'
-import * as paymentService from '@/services/paymentService'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import AppFooter from '@/components/AppFooter.vue'
+import AppHeader from '@/components/AppHeader.vue'
+import { getPayment, startPayment } from '@/services/paymentService'
+import { angka, hariLengkap, jam, rupiah } from '@/utils/format'
+import { durasi, kelompok, sebutanTempat, sisaBayar } from '@/utils/pesanan'
+import { muatSnap } from '@/utils/snap'
 
-const route = useRoute()
-const router = useRouter()
-const authStore = useAuthStore()
-const bookingStore = useBookingStore()
+const kode = useRoute().params.bookingCode
 
-const loading = ref(false)
-const error = ref(null)
-const bookingCode = ref(route.params.bookingCode)
-const booking = ref(null)
+/* ---------- 1. Ambil pesanan dan status bayarnya ---------- */
+const pesanan = ref(null)
+const memuat = ref(true)
+const errorMuat = ref('')
 
-onMounted(() => {
-  // Skip auth check untuk testing Midtrans
-  // if (!authStore.isLoggedIn) {
-  //   router.push('/login')
-  //   return
-  // }
-
-  // Try load booking from store first
-  const storedBooking = bookingStore.loadBooking()
-  if (storedBooking) {
-    booking.value = storedBooking
-  } else {
-    // Fallback to mock data for testing
-    booking.value = {
-      id: 1,
-      code: bookingCode.value || 'KPK-20241024-88492',
-      route: 'Merak → Bakauheni',
-      vessel: 'KMP Portlink III',
-      departureTime: '08:30 WIB',
-      arrivalTime: '10:30 WIB',
-      date: 'Kamis, 24 Oktober 2024',
-      passengers: [
-        { name: 'Budi Santoso', type: 'Dewasa' },
-        { name: 'Ratna Dewi', type: 'Dewasa' }
-      ],
-      vehicle: 'B 1842 KPL',
-      vehicleType: 'Golongan IVA',
-      baseFare: 448000,
-      insurance: 7000,
-      portFee: 24000,
-      tax: 4500,
-      totalPrice: 483500
-    }
+async function muat() {
+  memuat.value = true
+  errorMuat.value = ''
+  try {
+    pesanan.value = (await getPayment(kode)).data.data
+  } catch (err) {
+    errorMuat.value =
+      err.response?.status === 404
+        ? 'Pesanan ini tidak ditemukan.'
+        : 'Pesanan gagal dimuat. Pastikan server menyala, lalu coba lagi.'
+  } finally {
+    memuat.value = false
   }
+}
 
-  loadMidtransSnap()
+/* ---------- 2. Hitung mundur dan cek status otomatis ---------- */
+const sekarang = ref(Date.now())
+const keadaan = computed(() => {
+  if (['PAID', 'CHECKED_IN'].includes(pesanan.value.status)) return 'LUNAS'
+  return kelompok(pesanan.value, sekarang.value) // MENUNGGU atau BATAL
 })
 
-function loadMidtransSnap() {
-  const script = document.createElement('script')
-  script.src = 'https://app.sandbox.midtrans.com/snap/snap.js'
-  script.setAttribute('data-client-key', import.meta.env.VITE_MIDTRANS_CLIENT_KEY || 'Mid-client-DvgCWY_TNH2IELQL')
-  script.onload = () => console.log('Midtrans Snap loaded')
-  document.head.appendChild(script)
+// Status dicek tiap 5 detik, jadi pembayaran online maupun tunai di loket langsung terlihat
+const mengecek = ref(false)
+async function cekStatus() {
+  if (mengecek.value) return
+  mengecek.value = true
+  try {
+    pesanan.value = (await getPayment(kode)).data.data
+  } catch {
+    // Gagal sekali tidak apa-apa, nanti dicoba lagi
+  } finally {
+    mengecek.value = false
+  }
 }
 
-async function handlePayment() {
-  if (!booking.value?.id) {
-    error.value = 'Data booking tidak valid'
-    return
-  }
+let detak
+let pengecek
+onMounted(() => {
+  muat()
+  detak = setInterval(() => (sekarang.value = Date.now()), 1000)
+  pengecek = setInterval(() => {
+    const p = pesanan.value
+    if (p?.status === 'PENDING' && !document.hidden) cekStatus()
+  }, 5000)
+})
+onBeforeUnmount(() => {
+  clearInterval(detak)
+  clearInterval(pengecek)
+  window.snap?.hide()
+})
 
-  loading.value = true
-  error.value = null
+/* ---------- 3. Bayar lewat popup Midtrans ---------- */
+const membuka = ref(false)
+const errorBayar = ref('')
 
+async function bayar() {
+  if (membuka.value) return
+  membuka.value = true
+  errorBayar.value = ''
   try {
-    const res = await paymentService.createPayment(booking.value.id)
-    const snapToken = res.data.data.snapToken
-
-    if (!window.snap) {
-      throw new Error('Midtrans Snap not loaded')
-    }
-
-    window.snap.pay(snapToken, {
-      onSuccess: (result) => {
-        console.log('Payment success:', result)
-        bookingStore.clearBooking()
-        router.push('/riwayat')
-      },
-      onPending: (result) => {
-        console.log('Payment pending:', result)
-        alert('Pembayaran pending, silakan selesaikan pembayaran Anda')
-      },
-      onError: (result) => {
-        console.error('Payment error:', result)
-        error.value = 'Terjadi kesalahan saat pembayaran'
-      },
-      onClose: () => {
-        console.log('Payment popup closed')
-      }
+    const data = (await startPayment(kode)).data.data
+    const snap = await muatSnap(data)
+    // Hasil dari popup tidak langsung dipercaya, statusnya selalu ditanyakan ke server
+    snap.pay(data.token, {
+      onSuccess: cekStatus,
+      onPending: cekStatus,
+      onError: cekStatus,
+      onClose: cekStatus,
     })
   } catch (err) {
-    console.error('Create payment error:', err)
-    if (err.response?.status === 401) {
-      alert('Sesi berakhir, silakan login ulang')
-      authStore.logout()
-      router.push('/login')
-    } else {
-      error.value = err.response?.data?.message || 'Gagal membuat pembayaran. Silakan coba lagi.'
-    }
+    errorBayar.value =
+      err.response?.data?.message ||
+      (err.isAxiosError ? 'Tidak bisa terhubung ke server' : err.message)
+    if (err.response?.status === 409) cekStatus()
   } finally {
-    loading.value = false
+    membuka.value = false
   }
 }
+
+/* ---------- 4. Isi kecil lainnya ---------- */
+const hargaOrang = computed(() => pesanan.value.totalPrice / pesanan.value.passengers.length)
+const tersalin = ref(false)
+async function salinKode() {
+  await navigator.clipboard.writeText(kode)
+  tersalin.value = true
+  setTimeout(() => (tersalin.value = false), 2000)
+}
+
+const langkah = computed(() => [
+  'Pilih Jadwal',
+  pesanan.value?.type === 'BARANG' ? 'Data Barang' : 'Data Penumpang',
+  'Pembayaran',
+])
+const metode = [
+  ['qr_code_scanner', 'QRIS', 'Pindai dengan aplikasi bank atau dompet digital'],
+  ['account_balance', 'Virtual Account', 'Transfer lewat bank pilihanmu'],
+  ['credit_card', 'Kartu', 'Kartu debit atau kredit'],
+]
+const caraBayar = [
+  ['Pilih metode', 'Klik Bayar Sekarang, lalu pilih cara bayar.'],
+  ['Selesaikan pembayaran', 'Ikuti petunjuk yang muncul sebelum waktunya habis.'],
+  ['Pesanan lunas', 'Halaman ini berubah sendiri setelah pembayaran diterima.'],
+]
 </script>
 
 <template>
-  <div class="legacy-page">
-    <header class="fixed top-0 left-0 right-0 z-50 bg-surface-container-lowest/95 backdrop-blur-md shadow-[0_1px_8px_rgba(15,41,66,0.06)]">
-      <div class="h-20 max-w-7xl mx-auto px-6 lg:px-margin flex items-center justify-between gap-space-md">
-        <div class="flex items-center gap-space-lg">
-          <a class="flex items-center gap-space-sm" data-path="cari-tiket-dan-rute" href="/beranda-pencarian-tiket-kapal">
-            <img
-              alt="KapalKu Brand Logo"
-              class="h-8 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1VSjzN1dHUK24uRJRMMzI7h_muwtcDHLMng0F_s1Yd1kUxdn2VaFFFTnKK4cFdPhMR0ZDnj_ajeKf5CqGtVrCH0WmWRo1r8JsBdC-BMOT8XOSWDuwxPVs0qe3f_sFf53AhAGKBcMEgs8sSfh2pVIaz0GdS3-QWV-GWbRjeB_FF84Ta6ca_E9rgLg_qUcBsUdonRakYlRezx31biwfxKSSilkS0JWzzYBDT3ZFR9_5n8Uqk07thTWtTtEVI"
-            />
-            <div class="flex flex-col">
-              <span class="font-headline-sm text-headline-sm text-primary tracking-tight">KapalKu</span>
-              <span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest">Maritime Express</span>
-            </div>
-          </a>
+  <div class="halaman-bayar skala-layar flex min-h-screen flex-col bg-background text-on-surface">
+    <AppHeader />
 
-          <nav class="hidden xl:flex items-center gap-space-xs" data-active-classes="bg-surface-container-high text-primary font-label-lg rounded-lg">
-            <a class="px-3 py-2 text-on-surface-variant font-label-lg text-label-lg transition-colors hover:text-on-surface hover:bg-surface-container-low rounded-lg" data-path="cari-tiket-dan-rute" href="/beranda-pencarian-tiket-kapal">Cari Tiket &amp; Rute</a>
-            <a class="px-3 py-2 text-on-surface-variant font-label-lg text-label-lg transition-colors hover:text-on-surface hover:bg-surface-container-low rounded-lg" data-path="jadwal-keberangkatan" href="/hasil-pencarian-jadwal-kapal">Jadwal Keberangkatan</a>
-            <a class="px-3 py-2 text-on-surface-variant font-label-lg text-label-lg transition-colors hover:text-on-surface hover:bg-surface-container-low rounded-lg" data-path="cek-manifest-dan-kargo" href="/formulir-reservasi-manifest">Cek Manifest &amp; Kargo</a>
-            <a class="px-3 py-2 text-on-surface-variant font-label-lg text-label-lg transition-colors hover:text-on-surface hover:bg-surface-container-low rounded-lg" data-path="promo-dan-mitra-armada" href="/beranda-pencarian-tiket-kapal#promo">Promo &amp; Mitra Armada</a>
-            <a class="px-3 py-2 text-on-surface-variant font-label-lg text-label-lg transition-colors hover:text-on-surface hover:bg-surface-container-low rounded-lg" data-path="riwayat-pesanan" href="/riwayat-pesanan-alur-pembatalan-refund">Riwayat Pesanan</a>
-          </nav>
+    <main class="flex-1 pb-12">
+      <section class="bg-surface-container-low py-6 shadow-sm">
+        <div
+          class="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 sm:px-6 md:flex-row md:items-center"
+        >
+          <h1 class="text-headline-lg text-primary">Selesaikan Pembayaran</h1>
+          <ol
+            class="flex items-center gap-2 self-start rounded-xl bg-surface-container-lowest p-2 shadow-sm"
+          >
+            <li
+              v-for="(nama, i) in langkah"
+              :key="nama"
+              class="flex items-center gap-2 rounded-lg px-3 py-2 text-label-lg"
+              :class="i === 2 ? 'bg-primary-container text-on-primary' : 'text-on-surface-variant'"
+              :aria-current="i === 2 ? 'step' : undefined"
+            >
+              <span class="nomor">
+                <span v-if="i < 2" class="material-symbols-outlined" aria-hidden="true">check</span>
+                <template v-else>3</template>
+              </span>
+              <span :class="i < 2 && 'max-md:sr-only'">{{ nama }}</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <div class="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+        <p
+          v-if="memuat"
+          class="py-20 text-center text-body-lg text-on-surface-variant"
+          role="status"
+        >
+          Memuat pesanan...
+        </p>
+
+        <div v-else-if="errorMuat" class="kartu flex flex-col items-center gap-4 p-10 text-center">
+          <h2 class="text-headline-sm text-primary">{{ errorMuat }}</h2>
+          <div class="flex flex-wrap justify-center gap-3">
+            <button type="button" class="tombol" @click="muat">Coba lagi</button>
+            <router-link :to="{ name: 'booking-history' }" class="tombol muda"
+              >Riwayat Pesanan</router-link
+            >
+          </div>
         </div>
 
-        <div class="flex items-center gap-space-sm">
-          <a class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container-high text-primary transition-colors" data-path="bantuan-pelayaran" href="/beranda-pencarian-tiket-kapal#bantuan">
-            <span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-pulse"></span>
-            <span class="font-label-md text-label-md">Bantuan 24 Jam</span>
-          </a>
-
-          <div class="hidden sm:flex items-center px-2.5 py-1.5 rounded-lg bg-surface-container-low text-on-surface font-label-md text-label-md gap-1">
-            <span class="font-label-md text-label-md text-primary">IDR</span>
-            <span class="text-outline-variant">|</span>
-            <span class="font-label-md text-label-md text-secondary">ID</span>
-          </div>
-
-          <button aria-label="Notifikasi" class="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button">
-            <span class="material-symbols-outlined text-[22px]">notifications</span>
-            <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
-          </button>
-
-          <div class="flex items-center gap-space-sm pl-2">
-            <img
-              alt="Profile"
-              class="w-8 h-8 rounded-full object-cover"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuA6IYXLCn0qyYL59jkummyuJANa9WOrKy7mZIxKFlCHjewwHOMz2Tu2eZlTYwI_PLuBoceX-VyQwL_o917V2mIX_zAprPURlBDU_ZfY4uu_HdSzUue0k6C1ZsEjnZ5RhqhktjJJUw9O45VZb0DUaWGJ8Mz3SN9GAypE7okS0PveTqL5mZJGVPmH55I66zM0Rt3KlXJSAqoRHIkmBz21RvU7l-ek00iCTIyBYwMPMRNfS4HR_g5N2BGG"
-            />
-            <div class="hidden lg:flex flex-col text-left">
-              <div class="flex items-center gap-1">
-                <span class="font-label-md text-label-md text-on-surface">Budi Santoso</span>
-              </div>
-              <span class="inline-block px-1.5 py-0.5 rounded bg-surface-container text-on-secondary-container font-label-sm text-label-sm">Member Gold</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </header>
-
-    <main class="w-full pt-20 bg-background">
-      <div class="flex flex-col w-full pb-20">
-        <!-- Stepper Breadcrumb Header -->
-        <section class="w-full bg-surface-container-low py-8 shadow-sm">
-          <div class="max-w-7xl mx-auto px-6 lg:px-margin flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2 text-secondary">
-                <span class="material-symbols-outlined text-[20px]">shield_lock</span>
-                <span class="font-label-md text-label-md uppercase tracking-wider">Checkout Terenkripsi 256-Bit</span>
-              </div>
-              <h1 class="font-headline-lg text-headline-lg text-primary">Selesaikan Reservasi Pelayaran</h1>
-            </div>
-
-            <!-- Step Indicator -->
-            <div class="flex items-center gap-2 sm:gap-4 bg-surface-container-lowest p-2 rounded-xl shadow-sm">
-              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-on-surface-variant">
-                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">âœ“</span>
-                <span class="hidden sm:inline font-label-md text-label-md">Rute &amp; Armada</span>
-              </div>
-              <div class="w-6 h-0.5 bg-surface-container-high"></div>
-              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-on-surface-variant">
-                <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-sm text-label-sm text-primary">âœ“</span>
-                <span class="hidden sm:inline font-label-md text-label-md">Data Manifest</span>
-              </div>
-              <div class="w-6 h-0.5 bg-secondary"></div>
-              <div class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary shadow-sm">
-                <span class="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label-sm text-label-sm font-bold">3</span>
-                <span class="font-label-md text-label-md">Pembayaran</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Countdown Alert & Booking ID Banner -->
-        <section class="max-w-7xl mx-auto px-6 lg:px-margin w-full -mt-4">
-          <div class="bg-surface-container-lowest rounded-2xl shadow-md p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <template v-else>
+          <!-- Batas waktu dan kode booking -->
+          <section
+            class="kartu mb-6 flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center"
+          >
             <div class="flex items-center gap-4">
-              <div class="w-12 h-12 rounded-xl bg-error-container/60 text-error flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[28px] animate-pulse">timer</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container">Slot Ditahan Sementara</span>
-                  <span class="font-body-sm text-body-sm text-on-surface-variant">KMP Portlink III (Merak - Bakauheni)</span>
-                </div>
-                <p class="font-headline-sm text-headline-sm text-on-surface mt-0.5">
-                  Selesaikan Pembayaran dalam:
-                  <span class="text-error font-bold tracking-tight" id="payment-timer">14:48</span>
-                  Menit
+              <span
+                class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg"
+                :class="{
+                  'bg-tertiary-fixed text-on-tertiary-fixed': keadaan === 'LUNAS',
+                  'bg-error-container text-on-error-container': keadaan !== 'LUNAS',
+                }"
+                aria-hidden="true"
+              >
+                <span class="material-symbols-outlined">{{
+                  { LUNAS: 'check_circle', MENUNGGU: 'timer' }[keadaan] || 'timer_off'
+                }}</span>
+              </span>
+              <div>
+                <p class="text-body-md text-on-surface-variant">
+                  {{ pesanan.schedule.ship.name }}, {{ pesanan.schedule.route.origin.city }} ke
+                  {{ pesanan.schedule.route.destination.city }}
+                </p>
+                <p v-if="keadaan === 'MENUNGGU'" class="text-headline-sm text-primary">
+                  Selesaikan pembayaran dalam
+                  <strong class="text-error tabular-nums">{{
+                    sisaBayar(pesanan, sekarang)
+                  }}</strong>
+                </p>
+                <p v-else class="text-headline-sm text-primary" role="status">
+                  {{ keadaan === 'LUNAS' ? 'Pembayaran sudah diterima' : 'Pesanan tidak aktif' }}
                 </p>
               </div>
             </div>
-
-            <div class="flex items-center gap-3 bg-surface-container-low px-4 py-2.5 rounded-xl self-start lg:self-center">
-              <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Kode Booking (PNR)</span>
-                <span class="font-headline-sm text-headline-sm text-primary font-mono tracking-wider" id="booking-code">KPK-20241024-88492</span>
+            <div
+              class="flex items-center justify-between gap-4 rounded-lg bg-surface-container-low px-4 py-2.5"
+            >
+              <div class="min-w-0">
+                <p class="text-label-md text-on-surface-variant">Kode booking</p>
+                <p class="text-headline-sm break-all text-primary">{{ pesanan.code }}</p>
               </div>
               <button
-                class="p-2 rounded-lg bg-surface-container-lowest text-secondary hover:text-primary transition-colors shadow-sm"
-                onclick="navigator.clipboard.writeText('KPK-20241024-88492'); alert('Kode Booking disalin!');"
-                title="Salin Kode Booking"
                 type="button"
+                class="salin"
+                :aria-label="tersalin ? 'Kode sudah disalin' : 'Salin kode booking'"
+                @click="salinKode"
               >
-                <span class="material-symbols-outlined text-[20px]">content_copy</span>
+                <span class="material-symbols-outlined" aria-hidden="true">{{
+                  tersalin ? 'check' : 'content_copy'
+                }}</span>
               </button>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <!-- 2-Column Checkout Layout -->
-        <div class="max-w-7xl mx-auto px-6 lg:px-margin w-full mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <!-- LEFT COLUMN: Trust Badges & Policies -->
-          <main class="lg:col-span-7 flex flex-col gap-6">
-            <!-- Vessel Hero Card -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden">
-              <div class="relative h-64 bg-cover bg-center" 
-                   style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBFK-IDJzpS95lBUShugSzhqx0gBOOToHNJ4OFgOofCJiyLIOzCmy2I_lYqEV5pSyYl4QeDline50gMOt8nCRHoG4DgxoB5L3g1Hq8Z0CAd6qkMcWR1xtPRWxzjmFTsWCAy85EFkHm1p_dvYUPyFvCyDINQNcNFXtr9cSWQyGdPp8rI4jcFYaHUmVhhwQqiWKerVtMzcFX79MvhSSjjsUh-B11AUObE570mP8q7chsA19S8lXb86XmY')">
-                <div class="absolute inset-0 bg-gradient-to-t from-primary/90 via-primary/40 to-transparent"></div>
-                <div class="absolute bottom-0 left-0 right-0 p-6 text-on-primary">
-                  <div class="flex items-center gap-2 mb-2">
-                    <span class="material-symbols-outlined text-[20px]">directions_boat</span>
-                    <span class="font-label-sm uppercase tracking-wider">KMP Portlink III</span>
-                  </div>
-                  <h2 class="font-headline-lg text-headline-lg mb-2">Merak → Bakauheni</h2>
-                  <p class="font-body-sm opacity-90">Dermaga Eksekutif • 2 Jam Penyeberangan Selat Sunda</p>
-                </div>
-              </div>
-              
-              <div class="p-6 flex items-center justify-around bg-surface-container-low/40">
-                <div class="flex flex-col items-center">
-                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">speed</span>
-                  <span class="font-label-sm text-on-surface-variant">18 Knot</span>
-                </div>
-                <div class="flex flex-col items-center">
-                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">airline_seat_recline_extra</span>
-                  <span class="font-label-sm text-on-surface-variant">AC Eksekutif</span>
-                </div>
-                <div class="flex flex-col items-center">
-                  <span class="material-symbols-outlined text-[32px] text-secondary mb-1">restaurant</span>
-                  <span class="font-label-sm text-on-surface-variant">Kantin Kapal</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Trust Badges & Policies -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-start gap-3">
-                <div class="w-10 h-10 rounded-lg bg-surface-container text-secondary flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[22px]">verified_user</span>
-                </div>
-                <div class="flex flex-col">
-                  <span class="font-label-md text-label-md text-primary">Proteksi Penyeberangan Jasa Raharja</span>
-                  <span class="font-body-sm text-body-sm text-on-surface-variant">Seluruh penumpang dan kendaraan otomatis terlindungi asuransi resmi selama di lintasan laut.</span>
-                </div>
+          <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+            <!-- Pembayaran -->
+            <section v-if="keadaan === 'MENUNGGU'" class="kartu flex flex-col gap-6 p-5 sm:p-6">
+              <div>
+                <h2 class="text-headline-md text-primary">Metode Pembayaran</h2>
+                <p class="text-body-md text-on-surface-variant">
+                  Pembayaran diproses oleh Midtrans dan dicek otomatis, tanpa unggah bukti transfer.
+                </p>
               </div>
 
-              <div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-start gap-3">
-                <div class="w-10 h-10 rounded-lg bg-surface-container text-secondary flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[22px]">cyclone</span>
-                </div>
-                <div class="flex flex-col">
-                  <span class="font-label-md text-label-md text-primary">Garansi Cuaca Ekstrem BMKG</span>
-                  <span class="font-body-sm text-body-sm text-on-surface-variant">Pengembalian dana 100% atau jadwal ulang tanpa biaya jika dermaga ditutup demi keselamatan.</span>
-                </div>
-              </div>
-            </div>
-          </main>
-
-          <!-- RIGHT COLUMN: Order Summary & Instant Verification Action -->
-          <aside class="lg:col-span-5 flex flex-col gap-6 sticky top-24">
-            <!-- Voyage Overview Card -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-md p-6 flex flex-col gap-5">
-              <div class="flex items-center justify-between pb-3">
-                <span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Ringkasan Tiket Kapal</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-secondary-container font-label-sm text-label-sm font-semibold">Reguler Eksekutif</span>
-              </div>
-
-              <!-- Vessel & Crossing Details -->
-              <div class="flex items-start gap-4">
-                <div class="w-12 h-12 rounded-xl bg-surface-container-low text-primary flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[28px]">directions_boat</span>
-                </div>
-
-                <div class="flex flex-col">
-                  <h3 class="font-headline-sm text-headline-sm text-primary">KMP Portlink III</h3>
-                  <span class="font-body-sm text-body-sm text-on-surface-variant">Operator: PT ASDP Indonesia Ferry (Persero)</span>
-                  <div class="flex items-center gap-1.5 mt-1 text-on-tertiary-container font-label-sm text-label-sm">
-                    <span class="w-2 h-2 rounded-full bg-on-tertiary-container"></span>
-                    <span>Dermaga Eksekutif Sosoro</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Route Indicator Maplet -->
-              <div class="bg-surface-container-low p-4 rounded-xl flex flex-col gap-3">
-                <div class="flex items-center justify-between">
-                  <div class="flex flex-col">
-                    <span class="font-headline-sm text-headline-sm text-primary font-bold">08:30 WIB</span>
-                    <span class="font-label-md text-label-md text-on-surface">Pelabuhan Merak</span>
-                    <span class="font-body-sm text-body-sm text-on-surface-variant">Dermaga Eksekutif</span>
-                  </div>
-
-                  <div class="flex flex-col items-center px-2">
-                    <span class="font-label-sm text-label-sm text-secondary">Â± 2 Jam Layar</span>
-                    <div class="flex items-center gap-1 w-20 justify-center">
-                      <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                      <span class="h-0.5 w-full bg-secondary"></span>
-                      <span class="material-symbols-outlined text-[16px] text-secondary">navigation</span>
-                    </div>
-                    <span class="font-label-sm text-label-sm text-on-surface-variant">Selat Sunda</span>
-                  </div>
-
-                  <div class="flex flex-col items-end">
-                    <span class="font-headline-sm text-headline-sm text-primary font-bold">10:30 WIB</span>
-                    <span class="font-label-md text-label-md text-on-surface">Bakauheni</span>
-                    <span class="font-body-sm text-body-sm text-on-surface-variant">Dermaga Eksekutif Anjungan</span>
-                  </div>
-                </div>
-
-                <div class="pt-2 flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
-                  <span class="flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">calendar_today</span>
-                    Kamis, 24 Oktober 2024
-                  </span>
-                  <span class="flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">verified</span>
-                    Tiket Barcode Masuk Port
-                  </span>
-                </div>
-              </div>
-
-              <!-- Passenger & Vehicle Manifest Info -->
-              <div class="flex flex-col gap-3 pt-1">
-                <div class="flex items-start justify-between">
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[20px] text-on-surface-variant">directions_car</span>
-                    <div class="flex flex-col">
-                      <span class="font-label-md text-label-md text-primary">Kendaraan Golongan IVA</span>
-                      <span class="font-body-sm text-body-sm text-on-surface-variant">Mobil Penumpang â‰¤ 5m</span>
-                    </div>
-                  </div>
-                  <span class="px-2.5 py-1 rounded bg-surface-container font-mono font-bold text-label-md text-primary">B 1842 KPL</span>
-                </div>
-
-                <div class="flex items-start justify-between">
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[20px] text-on-surface-variant">group</span>
-                    <div class="flex flex-col">
-                      <span class="font-label-md text-label-md text-primary">Penumpang Terdaftar (2 Jiwa)</span>
-                      <span class="font-body-sm text-body-sm text-on-surface-variant">1. Budi Santoso (Dewasa)</span>
-                      <span class="font-body-sm text-body-sm text-on-surface-variant">2. Ratna Dewi (Dewasa)</span>
-                    </div>
-                  </div>
-                  <span class="font-label-sm text-label-sm text-secondary bg-surface-container-high px-2 py-0.5 rounded">Termasuk Gol. IV</span>
-                </div>
-              </div>
-
-              <!-- Detailed Tariff Breakdown -->
-              <div class="bg-surface-container-low/60 rounded-xl p-4 flex flex-col gap-2 mt-2">
-                <span class="font-label-md text-label-md text-primary font-bold">Rincian Tarif Penyeberangan:</span>
-
-                <div class="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant">
-                  <span>Tarif Dasar Kapal Eksekutif (Gol IVA)</span>
-                  <span class="text-primary font-medium">Rp 448.000</span>
-                </div>
-                <div class="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant">
-                  <span>Iuran Wajib Asuransi Jasa Raharja</span>
-                  <span class="text-primary font-medium">Rp 7.000</span>
-                </div>
-                <div class="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant">
-                  <span>Retribusi Jasa Dermaga &amp; Sandar Kapal</span>
-                  <span class="text-primary font-medium">Rp 24.000</span>
-                </div>
-                <div class="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant">
-                  <span>PPN Maritim 1.1% &amp; Sistem IT Port</span>
-                  <span class="text-primary font-medium">Rp 4.500</span>
-                </div>
-
-                <div class="pt-3 mt-1 flex items-center justify-between">
-                  <div class="flex flex-col">
-                    <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Total Tagihan Final</span>
-                    <span class="font-headline-lg text-headline-lg text-primary font-bold">Rp 483.500</span>
-                  </div>
-                  <span class="font-label-sm text-label-sm px-2.5 py-1 rounded bg-surface-container text-on-tertiary-container font-semibold">Bebas Biaya Admin QR</span>
-                </div>
-              </div>
-
-              <!-- Primary Payment CTA Button -->
-              <button 
-                @click="handlePayment" 
-                :disabled="loading"
-                class="w-full py-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm hover:bg-inverse-surface shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-50" 
-                type="button">
-                <span v-if="!loading" class="material-symbols-outlined text-[22px]">payment</span>
-                <span v-if="loading" class="material-symbols-outlined text-[22px] animate-spin">progress_activity</span>
-                <span>{{ loading ? 'Memproses...' : 'Bayar Sekarang' }}</span>
-              </button>
-
-              <p v-if="error" class="font-label-sm text-label-sm text-error text-center">{{ error }}</p>
-              <p class="font-label-sm text-label-sm text-on-surface-variant text-center">
-                Klik tombol di atas untuk membuka halaman pembayaran Midtrans dan pilih metode pembayaran Anda.
+              <p
+                v-if="pesanan.sandbox"
+                class="rounded-lg bg-secondary-fixed px-4 py-3 text-body-md text-on-secondary-fixed"
+              >
+                <strong>Mode latihan.</strong> Jangan membayar memakai aplikasi bank atau dompet
+                digital asli. Gunakan simulator Midtrans.
               </p>
 
-              <!-- Visual Vessel Cardlet Snapshot -->
-              <div class="relative w-full h-28 rounded-xl overflow-hidden shadow-sm">
-                <div
-                  class="bg-cover bg-center w-full h-full"
-                  data-alt="A modern large roll-on roll-off passenger ferry KMP Portlink III navigating calm deep blue ocean waters during morning sunlight, clean nautical design, Indonesian maritime landscape in background"
-                  style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBFK-IDJzpS95lBUShugSzhqx0gBOOToHNJ4OFgOofCJiyLIOzCmy2I_lYqEV5pSyYl4QeDline50gMOt8nCRHoG4DgxoB5L3g1Hq8Z0CAd6qkMcWR1xtPRWxzjmFTsWCAy85EFkHm1p_dvYUPyFvCyDINQNcNFXtr9cSWQyGdPp8rI4jcFYaHUmVhhwQqiWKerVtMzcFX79MvhSSjjsUh-B11AUObE570mP8q7chsA19S8lXb86XmY')"
-                ></div>
-                <div class="absolute inset-0 bg-gradient-to-t from-primary/80 via-primary/20 to-transparent flex items-end p-3">
-                  <span class="font-label-sm text-label-sm text-on-primary flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-[16px] text-tertiary-fixed">directions_boat</span>
-                    Armada Siap Sandar di Merak Dermaga 6 Eksekutif
+              <ul class="grid gap-3 sm:grid-cols-3">
+                <li
+                  v-for="[ikon, nama, ket] in metode"
+                  :key="nama"
+                  class="metode flex items-start gap-3 rounded-xl bg-surface-container-low p-4 sm:flex-col"
+                >
+                  <span class="material-symbols-outlined text-secondary" aria-hidden="true">{{
+                    ikon
+                  }}</span>
+                  <span>
+                    <strong class="block text-label-lg text-primary">{{ nama }}</strong>
+                    <span class="text-body-sm text-on-surface-variant">{{ ket }}</span>
                   </span>
-                </div>
+                </li>
+              </ul>
+
+              <div>
+                <h3 class="mb-3 text-label-lg text-primary">Cara membayar</h3>
+                <ol class="grid gap-4 sm:grid-cols-3">
+                  <li v-for="([judul, isi], i) in caraBayar" :key="judul" class="flex gap-3">
+                    <span class="nomor gelap">{{ i + 1 }}</span>
+                    <span>
+                      <strong class="block text-label-lg text-primary">{{ judul }}</strong>
+                      <span class="text-body-sm text-on-surface-variant">{{ isi }}</span>
+                    </span>
+                  </li>
+                </ol>
               </div>
-            </div>
 
-            <!-- Live Help Callout -->
-            <div class="bg-surface-container-low p-4 rounded-xl flex items-center justify-between gap-3">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-surface-container-high text-primary flex items-center justify-center">
-                  <span class="material-symbols-outlined text-[20px]">help_outline</span>
-                </div>
-                <div class="flex flex-col">
-                  <span class="font-label-md text-label-md text-primary">Kendala saat bayar?</span>
-                  <span class="font-body-sm text-body-sm text-on-surface-variant">Hubungi Petugas Gate ASDP via WhatsApp</span>
-                </div>
-              </div>
-              <button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest font-label-md text-label-md text-secondary hover:text-primary transition-colors shadow-sm" onclick="alert('Membuka Bantuan CS 24 Jam via WhatsApp...');" type="button">
-                Bantuan
-              </button>
-            </div>
-          </aside>
-        </div>
-
-        <!-- Interactive Modal / Confirmation Popup Simulated Notification -->
-        <div class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-container/60 backdrop-blur-sm" id="payment-success-modal">
-          <div class="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-2xl flex flex-col items-center text-center gap-4 animate-[fadeIn_0.3s_ease-out]">
-            <div class="w-16 h-16 rounded-full bg-surface-container-high text-secondary flex items-center justify-center">
-              <span class="material-symbols-outlined text-[36px] text-on-tertiary-container">check_circle</span>
-            </div>
-
-            <div class="flex flex-col gap-1">
-              <span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest">Pembayaran Diterima</span>
-              <h3 class="font-headline-md text-headline-md text-primary">Tiket Elektronik Terbit!</h3>
-              <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                Pelunasan Rp 483.500 telah berhasil diverifikasi oleh sistem loket ASDP Merak. Barcode boarding pass telah dikirimkan ke email dan nomor WhatsApp pemesan.
+              <p class="flex items-start gap-3 rounded-lg bg-surface-container-low px-4 py-3">
+                <span class="material-symbols-outlined text-secondary" aria-hidden="true"
+                  >storefront</span
+                >
+                <span class="text-body-md">
+                  Mau bayar tunai? Tunjukkan kode booking <strong>{{ pesanan.code }}</strong> ke
+                  petugas loket sebelum waktunya habis.
+                </span>
               </p>
-            </div>
+            </section>
 
-            <div class="bg-surface-container-low p-3.5 rounded-xl w-full flex items-center justify-between font-mono text-label-md">
-              <span class="text-on-surface-variant">Kode Manifest:</span>
-              <span class="text-primary font-bold">KPK-20241024-88492</span>
-            </div>
+            <!-- Hasil akhir -->
+            <section v-else class="kartu flex flex-col items-center gap-4 p-8 text-center sm:p-12">
+              <span
+                class="hasil material-symbols-outlined"
+                :class="keadaan === 'LUNAS' ? 'text-on-tertiary-container' : 'text-outline'"
+                aria-hidden="true"
+                >{{ keadaan === 'LUNAS' ? 'check_circle' : 'event_busy' }}</span
+              >
+              <h2 class="text-headline-md text-primary">
+                {{
+                  keadaan === 'LUNAS'
+                    ? 'Pesananmu sudah lunas'
+                    : pesanan.status === 'CANCELLED'
+                      ? 'Pesanan ini sudah dibatalkan'
+                      : 'Waktu pembayaran sudah habis'
+                }}
+              </h2>
+              <p class="max-w-md text-body-md text-on-surface-variant">
+                <template v-if="keadaan === 'LUNAS'">
+                  Berangkat {{ hariLengkap(pesanan.schedule.departureAt) }} pukul
+                  {{ jam(pesanan.schedule.departureAt) }} WIB. Pesanan ini bisa dilihat kapan saja
+                  di Riwayat Pesanan.
+                </template>
+                <template v-else-if="pesanan.refunds.length">
+                  Pengembalian dana {{ rupiah(pesanan.refunds.at(-1).amount) }} tercatat di Riwayat
+                  Pesanan.
+                </template>
+                <template v-else>
+                  Tempatnya sudah dilepas. Kamu bisa memesan lagi selama masih tersedia.
+                </template>
+              </p>
+              <div class="flex flex-wrap justify-center gap-3">
+                <router-link
+                  v-if="keadaan === 'LUNAS'"
+                  :to="{ name: 'ticket', params: { bookingCode: pesanan.code } }"
+                  class="tombol"
+                  >Lihat E-Ticket</router-link
+                >
+                <router-link
+                  :to="{ name: 'booking-history' }"
+                  class="tombol"
+                  :class="keadaan === 'LUNAS' && 'muda'"
+                  >Riwayat Pesanan</router-link
+                >
+                <router-link
+                  v-if="keadaan !== 'LUNAS'"
+                  :to="{ name: 'schedule-result' }"
+                  class="tombol muda"
+                  >Cari jadwal lain</router-link
+                >
+              </div>
+            </section>
 
-            <div class="flex flex-col gap-2 w-full pt-2">
-              <button class="w-full py-3 rounded-xl bg-primary text-on-primary font-label-lg text-label-lg hover:bg-inverse-surface transition-colors" onclick="closeSuccessModal()" type="button">
-                Lihat E-Tiket &amp; Barcode Boarding
-              </button>
-              <button class="w-full py-2.5 rounded-xl bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" onclick="closeSuccessModal()" type="button">
-                Kembali ke Beranda
-              </button>
-            </div>
+            <!-- Ringkasan -->
+            <aside class="kartu flex flex-col gap-5 p-5 sm:p-6" aria-label="Ringkasan pesanan">
+              <div class="flex items-center gap-4">
+                <span
+                  class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-surface-container-low text-secondary"
+                  aria-hidden="true"
+                >
+                  <span class="material-symbols-outlined">directions_boat</span>
+                </span>
+                <div>
+                  <h2 class="text-headline-sm text-primary">{{ pesanan.schedule.ship.name }}</h2>
+                  <p class="text-body-md text-on-surface-variant">
+                    {{ hariLengkap(pesanan.schedule.departureAt) }}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                class="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-xl bg-surface-container-low p-4"
+              >
+                <div>
+                  <p class="text-headline-sm text-primary">
+                    {{ jam(pesanan.schedule.departureAt) }}
+                  </p>
+                  <p class="text-body-sm text-on-surface-variant">
+                    {{ pesanan.schedule.route.origin.name }}
+                  </p>
+                </div>
+                <p class="text-center text-label-md text-secondary">
+                  {{ durasi(pesanan.schedule) }}
+                  <span class="material-symbols-outlined block" aria-hidden="true"
+                    >arrow_forward</span
+                  >
+                </p>
+                <div class="text-right">
+                  <p class="text-headline-sm text-primary">{{ jam(pesanan.schedule.arrivalAt) }}</p>
+                  <p class="text-body-sm text-on-surface-variant">
+                    {{ pesanan.schedule.route.destination.name }}
+                  </p>
+                </div>
+              </div>
+
+              <ul class="flex flex-col gap-2 text-body-md">
+                <li
+                  v-for="o in pesanan.passengers"
+                  :key="`p${o.id}`"
+                  class="flex justify-between gap-4"
+                >
+                  <span class="min-w-0 break-words">
+                    {{ o.name }}
+                    <span class="block text-body-sm text-on-surface-variant"
+                      >{{ sebutanTempat(pesanan) }} {{ o.seatNumber }}</span
+                    >
+                  </span>
+                  <span class="shrink-0">{{ rupiah(hargaOrang) }}</span>
+                </li>
+                <li
+                  v-for="b in pesanan.cargoItems"
+                  :key="`b${b.id}`"
+                  class="flex justify-between gap-4"
+                >
+                  <span class="min-w-0 break-words">
+                    {{ b.description }}
+                    <span class="block text-body-sm text-on-surface-variant"
+                      >{{ angka(b.weightKg) }} kg</span
+                    >
+                  </span>
+                  <span class="shrink-0">{{ rupiah(b.price) }}</span>
+                </li>
+              </ul>
+
+              <p
+                class="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-outline-variant pt-4"
+              >
+                <span class="text-label-lg text-primary">Total</span>
+                <strong class="text-headline-lg text-primary">{{
+                  rupiah(pesanan.totalPrice)
+                }}</strong>
+              </p>
+
+              <template v-if="keadaan === 'MENUNGGU'">
+                <p
+                  v-if="errorBayar"
+                  class="rounded-lg bg-error-container px-4 py-3 text-body-md text-on-error-container"
+                  role="alert"
+                >
+                  {{ errorBayar }}
+                </p>
+                <button type="button" class="tombol besar" :disabled="membuka" @click="bayar">
+                  <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                  {{ membuka ? 'Membuka pembayaran...' : 'Bayar Sekarang' }}
+                </button>
+                <button
+                  v-if="pesanan.payment"
+                  type="button"
+                  class="tombol muda"
+                  :disabled="mengecek"
+                  @click="cekStatus"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                  Cek status pembayaran
+                </button>
+              </template>
+            </aside>
           </div>
-        </div>
+        </template>
       </div>
-
-      <!-- Interactive Client-side Script for Tabs, Bank Toggle, Timer & Simulated Payment Check -->
     </main>
 
-    <aside class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
-      <div class="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-container-lowest shadow-[0_8px_24px_rgba(15,41,66,0.12)]">
-        <span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-ping"></span>
-        <span class="font-label-md text-label-md text-on-surface">Online - Siap bantu cek jadwal</span>
-      </div>
-
-      <button class="flex items-center gap-2.5 px-4 py-3 rounded-full bg-primary-container text-on-primary shadow-[0_12px_28px_-4px_rgba(15,41,66,0.24)] hover:bg-primary transition-all" type="button">
-        <span class="material-symbols-outlined text-[20px]">support_agent</span>
-        <span class="font-label-lg text-label-lg">KapalKu Bot / Tanya CS</span>
-      </button>
-    </aside>
-
-    <footer class="w-full bg-primary text-surface-container-low pt-16 pb-12 shadow-[0_-1px_12px_rgba(15,41,66,0.08)]">
-      <div class="max-w-7xl mx-auto px-6 lg:px-margin flex flex-col gap-12">
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-lg">
-          <div class="flex flex-col gap-3">
-            <div class="flex items-center gap-space-sm">
-              <div class="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center">
-                <span class="material-symbols-outlined text-primary text-[20px]">directions_boat</span>
-              </div>
-              <span class="font-headline-sm text-headline-sm text-on-primary">KapalKu</span>
-            </div>
-
-            <p class="font-body-sm text-body-sm text-on-primary-container">
-              Jaringan reservasi tiket kapal penumpang, fast boat antar-pulau, dan manifest muatan logistik kendaraan maritim terpadu se-Indonesia.
-            </p>
-
-            <div class="flex items-center gap-2 text-on-tertiary-fixed">
-              <span class="material-symbols-outlined text-[18px] text-tertiary-fixed">verified_user</span>
-              <span class="font-label-sm text-label-sm text-surface-variant">Sertifikasi Keselamatan Ditjen Hubla</span>
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-3">
-            <span class="font-headline-sm text-headline-sm text-on-primary">Lintasan &amp; Dermaga Mitra</span>
-            <ul class="flex flex-col gap-2 font-body-sm text-body-sm text-on-primary-container">
-              <li>Merak (Banten) - Bakauheni (Lampung)</li>
-              <li>Ketapang (Banyuwangi) - Gilimanuk (Bali)</li>
-              <li>Tanjung Priok - Batam &amp; Tanjung Balai</li>
-              <li>Padangbai (Bali) - Lembar (Lombok)</li>
-              <li>Sanur - Nusa Penida Express Fastboat</li>
-            </ul>
-          </div>
-
-          <div class="flex flex-col gap-3">
-            <span class="font-headline-sm text-headline-sm text-on-primary">Layanan &amp; Dukungan</span>
-            <ul class="flex flex-col gap-2 font-body-sm text-body-sm text-on-primary-container">
-              <li class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[16px] text-secondary-fixed">call</span>
-                Call Center 24/7: 1500-728
-              </li>
-              <li class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[16px] text-secondary-fixed">mail</span>
-                cs@kapalku.co.id
-              </li>
-              <li class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[16px] text-secondary-fixed">schedule</span>
-                Operasional Dermaga Non-Stop
-              </li>
-            </ul>
-          </div>
-
-          <div class="flex flex-col gap-3">
-            <span class="font-headline-sm text-headline-sm text-on-primary">Kanal Pembayaran &amp; App</span>
-            <p class="font-body-sm text-body-sm text-on-primary-container">
-              Transaksi instan dan terverifikasi otomatis tiket elektronik.
-            </p>
-
-            <div class="flex flex-wrap gap-2">
-              <span class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">QRIS</span>
-              <span class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">Virtual Account</span>
-              <span class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">Gerai Retail</span>
-              <span class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">Kartu Debit/Kredit</span>
-            </div>
-
-            <div class="pt-2">
-              <span class="font-label-sm text-label-sm text-surface-variant uppercase tracking-wider block mb-1">Unduh Aplikasi</span>
-              <div class="flex gap-2">
-                <div class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm flex items-center gap-1">
-                  <span class="material-symbols-outlined text-[16px]">phone_android</span>
-                  Google Play
-                </div>
-                <div class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm flex items-center gap-1">
-                  <span class="material-symbols-outlined text-[16px]">phone_iphone</span>
-                  App Store
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 font-body-sm text-body-sm text-on-primary-container">
-          <p>Â© 2025 PT Pelayaran Digital KapalKu. Seluruh Hak Cipta Dilindungi Undang-Undang.</p>
-          <div class="flex items-center gap-6">
-            <a class="hover:text-on-primary transition-colors" data-path="syarat-dan-ketentuan" href="/beranda-pencarian-tiket-kapal#syarat">
-              Syarat &amp; Ketentuan Penyeberangan
-            </a>
-            <a class="hover:text-on-primary transition-colors" data-path="kebijakan-privasi" href="/beranda-pencarian-tiket-kapal#privasi">
-              Kebijakan Privasi
-            </a>
-            <a class="hover:text-on-primary transition-colors" data-path="asuransi-pelayaran" href="/beranda-pencarian-tiket-kapal#asuransi">
-              Asuransi Jasa Raharja
-            </a>
-          </div>
-        </div>
-      </div>
-    </footer>
+    <AppFooter />
   </div>
 </template>
 
+<style scoped>
+@reference '../../assets/main.css';
 
-<style>
-@layer base {
-  html,
-  body {
-    margin: 0;
-    padding: 0;
-  }
-
-  body {
-    overscroll-behavior: none;
-  }
-
-  main > *:first-child {
-    margin-top: 0 !important;
-  }
-
-  main > *:last-child {
-    margin-bottom: 0 !important;
+.halaman-bayar {
+  --container-6xl: 88rem;
+}
+@media (min-width: 2200px) and (min-height: 1100px) {
+  .halaman-bayar {
+    --container-6xl: 104rem;
   }
 }
-
-*::-webkit-scrollbar {
-  display: none;
+.kartu {
+  @apply rounded-xl bg-surface-container-lowest shadow-sm;
+}
+.nomor {
+  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tertiary-fixed text-label-md text-on-tertiary-fixed;
+}
+.nomor.gelap {
+  @apply bg-primary-container text-on-primary;
+}
+.metode {
+  @apply transition duration-200 hover:bg-surface-container-high;
+}
+.hasil {
+  font-size: 4rem;
+}
+.salin {
+  @apply flex shrink-0 cursor-pointer rounded-lg bg-surface-container-lowest p-2.5 text-secondary shadow-sm transition duration-200 hover:bg-secondary hover:text-on-secondary focus-visible:outline-2 focus-visible:outline-secondary active:scale-95;
+}
+.tombol {
+  @apply flex items-center justify-center gap-2 rounded-lg bg-secondary px-5 py-3 text-label-lg text-on-secondary transition duration-200 hover:bg-primary hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+}
+.tombol.besar {
+  @apply bg-primary py-4 hover:bg-secondary;
+}
+.tombol.muda {
+  @apply bg-surface-container-high text-primary hover:bg-surface-container-highest hover:shadow-none;
 }
 </style>
-

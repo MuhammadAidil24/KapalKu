@@ -5,7 +5,7 @@ const midtrans = require("../../services/midtransService");
 exports.createPayment = async (req, res) => {
   try {
     const { bookingId } = req.body;
-    const userId = req.user?.id; // Optional untuk testing tanpa auth
+    const userId = req.user.id;
 
     if (!bookingId) {
       return res.status(400).json({ success: false, message: "bookingId wajib diisi" });
@@ -23,8 +23,7 @@ exports.createPayment = async (req, res) => {
       return res.status(404).json({ success: false, message: "Booking tidak ditemukan" });
     }
 
-    // Skip ownership check jika tidak ada userId (testing mode)
-    if (userId && booking.userId !== userId) {
+    if (booking.userId !== userId) {
       return res.status(403).json({ success: false, message: "Akses ditolak" });
     }
 
@@ -90,7 +89,9 @@ exports.createPayment = async (req, res) => {
         method: "ONLINE",
         amount: booking.totalPrice,
         status: "PENDING",
-        proofUrl: midtransResponse.redirect_url || null,
+        provider: "MIDTRANS",
+        externalRef: orderId,
+        proofUrl: null,
       },
     });
 
@@ -238,3 +239,29 @@ exports.getPaymentStatus = async (req, res) => {
     res.status(500).json({ success: false, message: "Terjadi kesalahan server" });
   }
 };
+=======
+const service = require("./payment.service");
+const midtrans = require("./midtrans");
+const { sukses, tangani } = require("../../utils/respon");
+
+// GET /api/payments/:code  status terbaru, sekaligus mengecek ke Midtrans
+exports.lihat = tangani(async (req, res) =>
+  sukses(res, await service.lihat(req.params.code, req.user.id)),
+);
+
+// POST /api/payments/:code  token untuk membuka popup Midtrans
+exports.mulai = tangani(async (req, res) =>
+  sukses(res, await service.mulaiBayar(req.params.code, req.user.id), 201),
+);
+
+// POST /api/payments/webhook  dipanggil Midtrans, bukan browser.
+// Isinya hanya dipakai sebagai pemberitahuan, statusnya tetap ditanyakan ke Midtrans
+exports.webhook = tangani(async (req, res) => {
+  if (!midtrans.tandaTanganSah(req.body))
+    return res
+      .status(403)
+      .json({ success: false, message: "Tanda tangan tidak sah" });
+  await service.sinkronkan(req.body.order_id);
+  sukses(res, null);
+});
+>>>>>>> origin/develop

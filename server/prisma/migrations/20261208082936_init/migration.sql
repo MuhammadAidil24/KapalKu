@@ -15,9 +15,11 @@ CREATE TABLE `User` (
 -- CreateTable
 CREATE TABLE `Port` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(191) NOT NULL,
     `name` VARCHAR(191) NOT NULL,
     `city` VARCHAR(191) NOT NULL,
 
+    UNIQUE INDEX `Port_code_key`(`code`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -25,7 +27,8 @@ CREATE TABLE `Port` (
 CREATE TABLE `Ship` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `name` VARCHAR(191) NOT NULL,
-    `capacity` INTEGER NOT NULL,
+    `seatCapacity` INTEGER NOT NULL,
+    `cargoCapacityKg` INTEGER NOT NULL DEFAULT 0,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -33,9 +36,10 @@ CREATE TABLE `Ship` (
 -- CreateTable
 CREATE TABLE `Route` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `originId` INTEGER NOT NULL,
-    `destinationId` INTEGER NOT NULL,
-    `durationMin` INTEGER NOT NULL,
+    `originPortId` INTEGER NOT NULL,
+    `destPortId` INTEGER NOT NULL,
+    `durationMinutes` INTEGER NOT NULL,
+    `basePrice` INTEGER NOT NULL,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -45,15 +49,13 @@ CREATE TABLE `Schedule` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `shipId` INTEGER NOT NULL,
     `routeId` INTEGER NOT NULL,
-    `departureTime` DATETIME(3) NOT NULL,
-    `arrivalTime` DATETIME(3) NOT NULL,
-    `priceEkonomi` INTEGER NOT NULL,
-    `priceVip` INTEGER NOT NULL,
-    `quotaEkonomi` INTEGER NOT NULL,
-    `quotaVip` INTEGER NOT NULL,
-    `cargoCapacityKg` INTEGER NOT NULL DEFAULT 0,
+    `departureAt` DATETIME(3) NOT NULL,
+    `arrivalAt` DATETIME(3) NOT NULL,
+    `availableSeats` INTEGER NOT NULL,
+    `availableCargoKg` INTEGER NOT NULL DEFAULT 0,
     `status` ENUM('ON_TIME', 'DELAYED', 'CANCELLED', 'DEPARTED') NOT NULL DEFAULT 'ON_TIME',
 
+    INDEX `Schedule_departureAt_idx`(`departureAt`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -64,7 +66,6 @@ CREATE TABLE `Booking` (
     `userId` INTEGER NOT NULL,
     `scheduleId` INTEGER NOT NULL,
     `type` ENUM('PENUMPANG', 'BARANG') NOT NULL,
-    `seatClass` VARCHAR(191) NULL,
     `totalPrice` INTEGER NOT NULL,
     `status` ENUM('PENDING', 'PAID', 'CANCELLED', 'EXPIRED', 'CHECKED_IN') NOT NULL DEFAULT 'PENDING',
     `expiredAt` DATETIME(3) NOT NULL,
@@ -81,6 +82,7 @@ CREATE TABLE `Passenger` (
     `name` VARCHAR(191) NOT NULL,
     `idNumber` VARCHAR(191) NOT NULL,
     `age` INTEGER NOT NULL,
+    `seatNumber` VARCHAR(191) NULL,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -94,6 +96,7 @@ CREATE TABLE `CargoItem` (
     `lengthCm` DOUBLE NOT NULL,
     `widthCm` DOUBLE NOT NULL,
     `heightCm` DOUBLE NOT NULL,
+    `price` INTEGER NOT NULL DEFAULT 0,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -103,6 +106,8 @@ CREATE TABLE `Payment` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `bookingId` INTEGER NOT NULL,
     `method` ENUM('ONLINE', 'OFFLINE') NOT NULL,
+    `provider` VARCHAR(191) NULL,
+    `externalRef` VARCHAR(191) NULL,
     `amount` INTEGER NOT NULL,
     `status` ENUM('PENDING', 'SUCCESS', 'FAILED') NOT NULL DEFAULT 'PENDING',
     `proofUrl` VARCHAR(191) NULL,
@@ -114,24 +119,35 @@ CREATE TABLE `Payment` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
-CREATE TABLE `QrToken` (
+CREATE TABLE `Ticket` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `bookingId` INTEGER NOT NULL,
     `token` VARCHAR(191) NOT NULL,
-    `isUsed` BOOLEAN NOT NULL DEFAULT false,
+    `expiresAt` DATETIME(3) NOT NULL,
     `usedAt` DATETIME(3) NULL,
+
+    UNIQUE INDEX `Ticket_bookingId_key`(`bookingId`),
+    UNIQUE INDEX `Ticket_token_key`(`token`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `Refund` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `bookingId` INTEGER NOT NULL,
+    `amount` INTEGER NOT NULL,
+    `reason` VARCHAR(191) NOT NULL,
+    `status` ENUM('REQUESTED', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'REQUESTED',
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
-    UNIQUE INDEX `QrToken_bookingId_key`(`bookingId`),
-    UNIQUE INDEX `QrToken_token_key`(`token`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- AddForeignKey
-ALTER TABLE `Route` ADD CONSTRAINT `Route_originId_fkey` FOREIGN KEY (`originId`) REFERENCES `Port`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Route` ADD CONSTRAINT `Route_originPortId_fkey` FOREIGN KEY (`originPortId`) REFERENCES `Port`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Route` ADD CONSTRAINT `Route_destinationId_fkey` FOREIGN KEY (`destinationId`) REFERENCES `Port`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Route` ADD CONSTRAINT `Route_destPortId_fkey` FOREIGN KEY (`destPortId`) REFERENCES `Port`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Schedule` ADD CONSTRAINT `Schedule_shipId_fkey` FOREIGN KEY (`shipId`) REFERENCES `Ship`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -155,4 +171,7 @@ ALTER TABLE `CargoItem` ADD CONSTRAINT `CargoItem_bookingId_fkey` FOREIGN KEY (`
 ALTER TABLE `Payment` ADD CONSTRAINT `Payment_bookingId_fkey` FOREIGN KEY (`bookingId`) REFERENCES `Booking`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `QrToken` ADD CONSTRAINT `QrToken_bookingId_fkey` FOREIGN KEY (`bookingId`) REFERENCES `Booking`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Ticket` ADD CONSTRAINT `Ticket_bookingId_fkey` FOREIGN KEY (`bookingId`) REFERENCES `Booking`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `Refund` ADD CONSTRAINT `Refund_bookingId_fkey` FOREIGN KEY (`bookingId`) REFERENCES `Booking`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;

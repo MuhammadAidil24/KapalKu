@@ -20,6 +20,16 @@ enum ScheduleStatus {
   DEPARTED
 }
 
+enum TransitVehicle {
+  BUS
+  MOBIL
+}
+
+enum Gender {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
 enum BookingType {
   PENUMPANG
   BARANG
@@ -44,6 +54,12 @@ enum PaymentStatus {
   FAILED
 }
 
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
 model User {
   id        Int       @id @default(autoincrement())
   name      String
@@ -57,6 +73,7 @@ model User {
 
 model Port {
   id     Int     @id @default(autoincrement())
+  code   String  @unique
   name   String
   city   String
   origin Route[] @relation("origin")
@@ -64,65 +81,72 @@ model Port {
 }
 
 model Ship {
-  id        Int        @id @default(autoincrement())
-  name      String
-  capacity  Int
-  schedules Schedule[]
+  id              Int        @id @default(autoincrement())
+  name            String
+  seatCapacity    Int
+  cargoCapacityKg Int        @default(0)
+  schedules       Schedule[]
 }
 
 model Route {
-  id            Int        @id @default(autoincrement())
-  originId      Int
-  destinationId Int
-  durationMin   Int
-  origin        Port       @relation("origin", fields: [originId], references: [id])
-  destination   Port       @relation("destination", fields: [destinationId], references: [id])
-  schedules     Schedule[]
+  id              Int             @id @default(autoincrement())
+  originPortId    Int
+  destPortId      Int
+  durationMinutes Int
+  basePrice       Int
+  // Transit darat. Dikosongkan untuk kapal yang langsung sampai tujuan
+  transitVehicle  TransitVehicle?
+  transitFrom     String? // tempat naik bus/mobil, kosong = dari kota asal
+  transitTo       String? // tempat pindah ke kapal
+  origin          Port            @relation("origin", fields: [originPortId], references: [id])
+  destination     Port            @relation("destination", fields: [destPortId], references: [id])
+  schedules       Schedule[]
 }
 
 model Schedule {
-  id            Int            @id @default(autoincrement())
-  shipId        Int
-  routeId       Int
-  departureTime DateTime
-  arrivalTime   DateTime
-  priceEkonomi  Int
-  priceVip      Int
-  quotaEkonomi  Int
-  quotaVip      Int
-  cargoCapacityKg Int          @default(0)
-  status        ScheduleStatus @default(ON_TIME)
-  ship          Ship           @relation(fields: [shipId], references: [id])
-  route         Route          @relation(fields: [routeId], references: [id])
-  bookings      Booking[]
+  id               Int            @id @default(autoincrement())
+  shipId           Int
+  routeId          Int
+  departureAt      DateTime
+  transitAt        DateTime? // jam kapal jalan dari tempat transit
+  arrivalAt        DateTime
+  availableSeats   Int
+  availableCargoKg Int            @default(0)
+  status           ScheduleStatus @default(ON_TIME)
+  ship             Ship           @relation(fields: [shipId], references: [id])
+  route            Route          @relation(fields: [routeId], references: [id])
+  bookings         Booking[]
+
+  @@index([departureAt])
 }
 
 model Booking {
-  id          Int           @id @default(autoincrement())
-  code        String        @unique
-  userId      Int
-  scheduleId  Int
-  type        BookingType
-  seatClass   String?
-  totalPrice  Int
-  status      BookingStatus @default(PENDING)
-  expiredAt   DateTime
-  createdAt   DateTime      @default(now())
-  user        User          @relation(fields: [userId], references: [id])
-  schedule    Schedule      @relation(fields: [scheduleId], references: [id])
-  passengers  Passenger[]
-  cargoItems  CargoItem[]
-  payment     Payment?
-  qrToken     QrToken?
+  id         Int           @id @default(autoincrement())
+  code       String        @unique
+  userId     Int
+  scheduleId Int
+  type       BookingType
+  totalPrice Int
+  status     BookingStatus @default(PENDING)
+  expiredAt  DateTime
+  createdAt  DateTime      @default(now())
+  user       User          @relation(fields: [userId], references: [id])
+  schedule   Schedule      @relation(fields: [scheduleId], references: [id])
+  passengers Passenger[]
+  cargoItems CargoItem[]
+  payment    Payment?
+  ticket     Ticket?
+  refunds    Refund[]
 }
 
 model Passenger {
-  id        Int     @id @default(autoincrement())
-  bookingId Int
-  name      String
-  idNumber  String
-  age       Int
-  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  id         Int     @id @default(autoincrement())
+  bookingId  Int
+  name       String
+  gender     Gender
+  age        Int
+  seatNumber String?
+  booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 }
 
 model CargoItem {
@@ -133,27 +157,40 @@ model CargoItem {
   lengthCm    Float
   widthCm     Float
   heightCm    Float
+  price       Int     @default(0)
   booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 }
 
 model Payment {
-  id        Int           @id @default(autoincrement())
-  bookingId Int           @unique
-  method    PaymentMethod
-  amount    Int
-  status    PaymentStatus @default(PENDING)
-  proofUrl  String?
-  paidAt    DateTime?
-  verifiedBy Int?
-  booking   Booking       @relation(fields: [bookingId], references: [id])
+  id          Int           @id @default(autoincrement())
+  bookingId   Int           @unique
+  method      PaymentMethod
+  provider    String?
+  externalRef String?
+  amount      Int
+  status      PaymentStatus @default(PENDING)
+  proofUrl    String?
+  paidAt      DateTime?
+  verifiedBy  Int?
+  createdAt   DateTime      @default(now())
+  booking     Booking       @relation(fields: [bookingId], references: [id])
 }
 
-model QrToken {
-  id         Int       @id @default(autoincrement())
-  bookingId  Int       @unique
-  token      String    @unique
-  isUsed     Boolean   @default(false)
-  usedAt     DateTime?
-  createdAt  DateTime  @default(now())
-  booking    Booking   @relation(fields: [bookingId], references: [id])
+model Ticket {
+  id        Int       @id @default(autoincrement())
+  bookingId Int       @unique
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  booking   Booking   @relation(fields: [bookingId], references: [id])
+}
+
+model Refund {
+  id        Int          @id @default(autoincrement())
+  bookingId Int
+  amount    Int
+  reason    String
+  status    RefundStatus @default(REQUESTED)
+  createdAt DateTime     @default(now())
+  booking   Booking      @relation(fields: [bookingId], references: [id])
 }
