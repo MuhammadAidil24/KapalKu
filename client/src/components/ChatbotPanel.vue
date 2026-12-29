@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
               <span class="material-symbols-outlined text-[16px]">directions_boat</span>
             </span>
             <p class="gelembung-bot">
-              Halo! 👋 Aku bisa bantu cek jadwal, harga, sisa kursi, kirim barang, pembayaran, dan
+              Halo! Aku bisa bantu cek jadwal, harga, sisa kursi, kirim barang, pembayaran, dan
               refund.
             </p>
           </div>

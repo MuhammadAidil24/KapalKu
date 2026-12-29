@@ -1,12 +1,13 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
-import AppLogo from '@/components/AppLogo.vue'
 import ChatbotPanel from '@/components/ChatbotPanel.vue'
+import GambarKapal from '@/components/GambarKapal.vue'
 import ScheduleSearchForm from '@/components/ScheduleSearchForm.vue'
-import { armadaContoh as armada } from '@/components/armadaContoh'
-import { menuUtama as menu } from '@/components/menuUtama'
-import { getPorts, getRoutes } from '@/services/scheduleService'
+import { isiKartu } from '@/components/armada'
+import { lintasan, muatLintasan } from '@/components/lintasan'
+import { getArmada } from '@/services/scheduleService'
 
 const keunggulan = [
   {
@@ -47,42 +48,16 @@ const keunggulan = [
   },
 ]
 
-const mitra = [
-  ['directions_boat', 'KM Jelatik Mandiri'],
-  ['speed', 'Nagaline Fastboat'],
-  ['anchor', 'Meranti Express Maritime'],
-  ['waves', 'Verando Speedboat Line'],
-]
-
-// Lintasan diambil dari database, jadi selalu bisa diklik dan ada jadwalnya.
-// Beberapa kapal bisa punya lintasan yang sama, jadi cukup tampil sekali
-const ports = ref([])
-const routes = ref([])
-const lintasan = computed(() => {
-  const nama = (id) => ports.value.find((p) => p.id === id)?.name.replace('Pelabuhan ', '')
-  const unik = new Map()
-  for (const r of routes.value) {
-    const kunci = `${r.originPortId}-${r.destPortId}`
-    const l = unik.get(kunci) || {
-      id: kunci,
-      asal: nama(r.originPortId),
-      tujuan: nama(r.destPortId),
-      kapal: 0,
-      to: { name: 'schedule-result', query: { origin: r.originPortId, destination: r.destPortId } },
-    }
-    l.kapal++
-    unik.set(kunci, l)
-  }
-  return [...unik.values()].slice(0, 5)
-})
+const armada = ref([])
+const pesanArmada = ref('Memuat data kapal...')
 
 onMounted(async () => {
+  muatLintasan()
   try {
-    const [p, r] = await Promise.all([getPorts(), getRoutes()])
-    ports.value = p.data.data
-    routes.value = r.data.data
+    armada.value = (await getArmada()).data.data.map(isiKartu)
+    pesanArmada.value = 'Belum ada kapal.'
   } catch {
-    // Pesan error sudah ditampilkan di form; lintasan cukup disembunyikan
+    pesanArmada.value = 'Data kapal belum bisa dimuat. Pastikan server menyala, lalu muat ulang.'
   }
 })
 </script>
@@ -115,11 +90,7 @@ onMounted(async () => {
             >
           </p>
           <h1 class="mt-5 text-display-hero-mobile lg:text-display-hero">
-            Jelajahi Lautan Nusantara
-            <span
-              class="bg-linear-to-r from-secondary-fixed via-tertiary-fixed to-secondary-container bg-clip-text text-transparent"
-              >Bersama KapalKu</span
-            >
+            Jelajahi Lautan Bersama KapalKu
           </h1>
           <p class="mt-3 max-w-2xl text-body-lg text-surface-variant">
             Pesan tiket kapal untuk penumpang dan barang antar pulau. Pilih pelabuhan, lalu lihat
@@ -217,45 +188,71 @@ onMounted(async () => {
               Armada Kapal &amp; Mitra Operator
             </h2>
             <p class="max-w-xl text-body-lg text-on-surface-variant">
-              Kenali kapal, lintasan, dan fasilitasnya sebelum memilih jadwal.
+              Kenali kapal, lintasan, dan jam berangkatnya sebelum memilih jadwal.
             </p>
           </div>
 
-          <ul class="grid gap-8 lg:grid-cols-2">
+          <p
+            v-if="!armada.length"
+            class="rounded-xl bg-surface-container-lowest p-10 text-center text-body-lg text-on-surface-variant"
+            role="status"
+          >
+            {{ pesanArmada }}
+          </p>
+          <ul v-else class="grid gap-8 lg:grid-cols-2">
             <li
               v-for="a in armada"
-              :key="a.nama"
+              :key="a.id"
               class="group flex flex-col overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm transition-shadow duration-300 hover:shadow-xl"
             >
-              <div class="relative h-56 overflow-hidden bg-primary-container sm:h-64">
+              <div
+                class="relative aspect-video overflow-hidden bg-primary-container sm:aspect-auto sm:h-88"
+              >
                 <img
+                  v-if="a.foto"
                   :src="a.foto"
-                  :alt="`Ilustrasi kapal ${a.nama}`"
+                  :alt="`Kapal ${a.nama}`"
                   loading="lazy"
                   class="h-full w-full object-cover transition-transform duration-700 motion-safe:group-hover:scale-105"
+                  @error="a.foto = ''"
                 />
-                <div class="absolute top-4 left-4 flex flex-wrap gap-2 text-label-sm">
+                <GambarKapal
+                  v-else
+                  :nama="a.nama"
+                  :bentuk="a.bentuk"
+                  :warna="a.warna"
+                  class="h-full w-full transition-transform duration-700 motion-safe:group-hover:scale-105"
+                />
+                <div
+                  v-if="a.label"
+                  class="absolute top-4 left-4 flex flex-wrap gap-2 text-label-sm"
+                >
                   <span class="rounded-full bg-primary/80 px-3 py-1 text-on-primary">{{
                     a.label
                   }}</span>
                   <span
                     class="rounded-full px-3 py-1 text-white"
-                    :class="a.hijau ? 'bg-[#166534]' : 'bg-secondary'"
+                    :class="a.langsung ? 'bg-[#166534]' : 'bg-secondary'"
                     >{{ a.tanda }}</span
                   >
                 </div>
                 <span
                   class="absolute right-4 bottom-4 rounded-lg bg-surface-container-lowest/90 px-3 py-1 text-label-md text-primary"
-                  >Kapasitas: {{ a.kapasitas }}</span
+                  >Kapasitas {{ a.tempat }}</span
                 >
               </div>
               <div class="flex flex-1 flex-col p-5 lg:p-8">
                 <div class="flex items-start justify-between gap-4">
                   <div>
                     <h3 class="text-headline-lg text-primary">{{ a.nama }}</h3>
-                    <p class="text-body-sm text-on-surface-variant">Lintasan: {{ a.lintasan }}</p>
+                    <p class="text-body-sm text-on-surface-variant">
+                      {{ a.lintasan ? `Lintasan: ${a.lintasan}` : 'Belum ada jadwal' }}
+                    </p>
                   </div>
-                  <p class="shrink-0 text-right text-label-sm text-on-surface-variant">
+                  <p
+                    v-if="a.harga"
+                    class="shrink-0 text-right text-label-sm text-on-surface-variant"
+                  >
                     Mulai dari
                     <span class="block text-headline-md whitespace-nowrap text-[#C2410C]">{{
                       a.harga
@@ -263,10 +260,10 @@ onMounted(async () => {
                     per orang
                   </p>
                 </div>
-                <p class="mt-3 text-body-md text-on-surface-variant">{{ a.isi }}</p>
+                <p v-if="a.isi" class="mt-3 text-body-md text-on-surface-variant">{{ a.isi }}</p>
                 <ul class="my-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   <li
-                    v-for="[ikon, teks] in a.fasilitas"
+                    v-for="[ikon, teks] in a.rincian"
                     :key="teks"
                     class="flex items-center gap-2 rounded-lg bg-surface-container-low px-3 py-2 text-label-sm transition-colors hover:bg-surface-container-high"
                   >
@@ -279,7 +276,10 @@ onMounted(async () => {
                 <div
                   class="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-surface-container pt-4"
                 >
-                  <span class="flex items-center gap-1.5 text-body-sm text-on-surface-variant">
+                  <span
+                    v-if="a.catatan"
+                    class="flex items-center gap-1.5 text-body-sm text-on-surface-variant"
+                  >
                     <span class="material-symbols-outlined text-secondary" aria-hidden="true"
                       >schedule</span
                     >
@@ -302,64 +302,25 @@ onMounted(async () => {
           </ul>
 
           <ul
+            v-if="armada.length"
             class="mt-12 flex flex-wrap items-center justify-around gap-6 rounded-xl bg-surface-container-lowest p-6"
           >
             <li
-              v-for="[ikon, nama] in mitra"
-              :key="nama"
+              v-for="a in armada"
+              :key="a.id"
               class="flex items-center gap-2 text-headline-sm text-primary opacity-80 transition-opacity hover:opacity-100"
             >
               <span class="material-symbols-outlined text-secondary" aria-hidden="true">{{
-                ikon
+                a.ikon
               }}</span>
-              {{ nama }}
+              {{ a.nama }}
             </li>
           </ul>
         </div>
       </section>
     </main>
 
-    <footer class="bg-primary text-surface-container-low">
-      <div class="mx-auto max-w-6xl px-4 pt-12 pb-8 sm:px-6">
-        <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="flex flex-col gap-3">
-            <span class="flex items-center gap-2.5 text-headline-sm text-on-primary"
-              ><AppLogo gelap class="h-9 w-9 shrink-0" />KapalKu</span
-            >
-            <p class="text-body-md text-primary-fixed-dim">
-              Reservasi tiket kapal untuk penumpang dan barang antar pulau.
-            </p>
-          </div>
-          <nav aria-label="Menu footer" class="flex flex-col items-start gap-2">
-            <h2 class="mb-1 text-headline-sm text-on-primary">Menu</h2>
-            <router-link v-for="m in menu" :key="m.label" :to="m.to" class="tautan">{{
-              m.label
-            }}</router-link>
-          </nav>
-          <div v-if="lintasan.length" class="flex flex-col items-start gap-2">
-            <h2 class="mb-1 text-headline-sm text-on-primary">Lintasan</h2>
-            <router-link v-for="l in lintasan" :key="l.id" :to="l.to" class="tautan"
-              >{{ l.asal }} - {{ l.tujuan }}</router-link
-            >
-          </div>
-          <div class="flex flex-col gap-3">
-            <h2 class="text-headline-sm text-on-primary">Kanal Pembayaran</h2>
-            <ul class="flex flex-wrap gap-2 text-label-sm">
-              <li
-                v-for="b in ['QRIS', 'Virtual Account', 'Kartu Debit/Kredit', 'Loket Petugas']"
-                :key="b"
-                class="rounded bg-primary-container px-2.5 py-1.5 text-on-primary"
-              >
-                {{ b }}
-              </li>
-            </ul>
-          </div>
-        </div>
-        <p class="mt-10 border-t border-primary-container pt-6 text-body-sm text-primary-fixed-dim">
-          © 2026 KapalKu. Proyek capstone Teknik Informatika.
-        </p>
-      </div>
-    </footer>
+    <AppFooter />
 
     <ChatbotPanel />
   </div>
@@ -375,9 +336,6 @@ onMounted(async () => {
 .titik {
   background-image: radial-gradient(circle at 2px 2px, #fff 1px, transparent 0);
   background-size: 32px 32px;
-}
-.tautan {
-  @apply text-body-md text-primary-fixed-dim underline-offset-4 transition-colors hover:text-on-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-fixed;
 }
 @media (prefers-reduced-motion: no-preference) {
   .panah:hover .material-symbols-outlined {

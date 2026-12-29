@@ -2,13 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLogo from '@/components/AppLogo.vue'
-import { menuHeader as menu } from '@/components/menuUtama'
+import { menuHeader, menuPetugas } from '@/components/menuUtama'
 import { botTerbuka } from '@/components/statusChatbot'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+// Petugas hanya melihat menu tugasnya (dijaga juga di router/index.js)
+const petugas = computed(() => auth.isLoggedIn && auth.role === 'PETUGAS')
+const menu = computed(() => (petugas.value ? menuPetugas : menuHeader))
+const beranda = computed(() => ({ name: petugas.value ? 'loket' : 'search-schedule' }))
 
 const menuTerbuka = ref(false) // menu garis tiga di HP
 const akunTerbuka = ref(false) // menu nama user di laptop & monitor
@@ -27,11 +32,7 @@ const inisial = computed(() => (auth.user?.name || '?').charAt(0).toUpperCase())
 const menuAkun = computed(() => {
   if (auth.role === 'ADMIN')
     return [{ label: 'Dashboard Admin', icon: 'dashboard', to: { name: 'admin-dashboard' } }]
-  if (auth.role === 'PETUGAS')
-    return [
-      { label: 'Loket Tunai', icon: 'point_of_sale', to: { name: 'loket' } },
-      { label: 'Scan Check-in', icon: 'qr_code_scanner', to: { name: 'scan-checkin' } },
-    ]
+  if (petugas.value) return [] // menunya sudah ada di header
   return [{ label: 'Riwayat Pesanan', icon: 'history', to: { name: 'booking-history' } }]
 })
 
@@ -82,7 +83,7 @@ onBeforeUnmount(() => {
       class="mx-auto flex h-16 max-w-[max(88rem,var(--container-6xl))] items-center gap-3 px-4 sm:px-6 lg:h-20"
     >
       <router-link
-        :to="{ name: 'search-schedule' }"
+        :to="beranda"
         class="group flex shrink-0 items-center gap-2.5 rounded whitespace-nowrap text-primary"
         ><AppLogo class="logo h-10 w-10 shrink-0" /><span class="flex flex-col">
           <span class="text-headline-sm text-primary">KapalKu</span>
@@ -103,6 +104,7 @@ onBeforeUnmount(() => {
 
       <div class="ml-auto flex items-center gap-2 xl:ml-0">
         <button
+          v-if="!petugas"
           type="button"
           class="hidden shrink-0 items-center gap-2 rounded-full whitespace-nowrap bg-surface-container-low px-3 py-2 text-label-md text-primary transition duration-200 hover:bg-surface-container-high hover:text-secondary focus-visible:outline-2 focus-visible:outline-secondary sm:flex"
           @click="bukaBantuan"
@@ -120,7 +122,7 @@ onBeforeUnmount(() => {
           IDR <span class="text-outline-variant" aria-hidden="true">|</span>
           <span class="text-secondary">ID</span>
         </span>
-        <div ref="kotakNotif" class="relative">
+        <div v-if="!petugas" ref="kotakNotif" class="relative">
           <button
             type="button"
             aria-label="Notifikasi"
@@ -220,7 +222,12 @@ onBeforeUnmount(() => {
       >
         {{ item.label }}
       </router-link>
-      <button type="button" class="item-hp text-left sm:hidden" @click="bukaBantuan">
+      <button
+        v-if="!petugas"
+        type="button"
+        class="item-hp text-left sm:hidden"
+        @click="bukaBantuan"
+      >
         Bantuan 24 Jam
       </button>
       <template v-if="auth.isLoggedIn">

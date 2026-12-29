@@ -6,6 +6,7 @@ const {
   tambahHari,
 } = require("../../utils/tanggal");
 const { BookingError } = require("../booking/booking.service");
+const { buatDenah } = require("../booking/denahKursi");
 
 const sukses = (res, data, code = 200) =>
   res.status(code).json({ success: true, data });
@@ -433,6 +434,77 @@ exports.adminOptions = async (req, res) => {
       }),
     ]);
     sukses(res, { ships, routes });
+  } catch (e) {
+    gagal(res, e.message, 500);
+  }
+};
+
+// GET /api/armada
+// Rincian tiap kapal untuk halaman Cari Tiket. Jam, hari, dan lama perjalanan
+// dirangkum dari jadwal yang akan datang, jadi selalu sama dengan yang bisa dipesan
+exports.armada = async (req, res) => {
+  try {
+    const [ships, jadwal] = await Promise.all([
+      prisma.ship.findMany({ orderBy: { id: "asc" } }),
+      prisma.schedule.findMany({
+        where: {
+          status: { notIn: ["CANCELLED", "DEPARTED"] },
+          departureAt: { gt: new Date() },
+        },
+        orderBy: { routeId: "asc" },
+        select: {
+          shipId: true,
+          departureAt: true,
+          arrivalAt: true,
+          route: { include: { origin: true, destination: true } },
+        },
+      }),
+    ]);
+
+    const data = ships.map((ship) => {
+      const denah = buatDenah(ship);
+      const rute = new Map();
+      for (const j of jadwal.filter((x) => x.shipId === ship.id)) {
+        const r = rute.get(j.route.id) || {
+          origin: j.route.origin.city,
+          destination: j.route.destination.city,
+          price: j.route.basePrice,
+          transitVehicle: j.route.transitVehicle,
+          transitFrom: j.route.transitFrom,
+          transitTo: j.route.transitTo,
+          times: new Set(),
+          days: new Set(), // 0 = Minggu ... 6 = Sabtu
+          minutes: new Set(),
+        };
+        r.times.add(
+          j.departureAt.toLocaleTimeString("en-GB", {
+            timeZone: "Asia/Jakarta",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        );
+        r.days.add(new Date(`${kunci(j.departureAt)}T00:00:00Z`).getUTCDay());
+        r.minutes.add(Math.round((j.arrivalAt - j.departureAt) / 60000));
+        rute.set(j.route.id, r);
+      }
+      return {
+        id: ship.id,
+        name: ship.name,
+        seatCapacity: ship.seatCapacity,
+        cargoCapacityKg: ship.cargoCapacityKg,
+        cabin: Boolean(denah[0]?.level), // true = tempat tidur, bukan kursi
+        decks: Math.max(...denah.map((k) => k.deck)),
+        seatsPerRow: Math.max(...denah.map((k) => k.column)) + 1,
+        routes: [...rute.values()].map(({ times, days, minutes, ...r }) => ({
+          ...r,
+          times: [...times].sort(),
+          days: [...days].sort(),
+          minMinutes: Math.min(...minutes),
+          maxMinutes: Math.max(...minutes),
+        })),
+      };
+    });
+    sukses(res, data);
   } catch (e) {
     gagal(res, e.message, 500);
   }
