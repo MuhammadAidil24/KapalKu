@@ -100,7 +100,7 @@ onMounted(muatPelabuhan)
     <div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-12">
       <!-- Asal & tujuan -->
       <div
-        class="relative grid gap-3 rounded-xl bg-surface-container-low p-3 sm:grid-cols-2 sm:gap-8 md:col-span-2 lg:col-span-7"
+        class="relative grid gap-3 rounded-xl bg-surface-container-low p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-2 md:col-span-2 lg:col-span-7"
       >
         <div class="flex min-w-0 flex-col gap-2">
           <label for="cariAsal" class="judul"
@@ -121,11 +121,11 @@ onMounted(muatPelabuhan)
         <button
           type="button"
           aria-label="Tukar asal dan tujuan"
-          class="tukar flex h-10 w-10 items-center justify-center justify-self-center rounded-full bg-surface-container-lowest text-primary shadow-md transition duration-200 hover:bg-secondary hover:text-on-secondary focus-visible:outline-2 focus-visible:outline-secondary sm:absolute sm:bottom-3.5 sm:left-1/2 sm:-translate-x-1/2"
+          class="tukar flex h-8 w-8 items-center justify-center self-end justify-self-center rounded-full bg-surface-container-lowest text-secondary shadow-sm transition duration-200 hover:bg-secondary hover:text-on-secondary hover:shadow-md focus-visible:outline-2 focus-visible:outline-secondary sm:mb-2"
           @click="tukar"
         >
           <span
-            class="material-symbols-outlined transition-transform duration-300 max-sm:rotate-90"
+            class="material-symbols-outlined text-[18px]! transition-transform duration-300 max-sm:rotate-90"
             aria-hidden="true"
             >sync_alt</span
           >

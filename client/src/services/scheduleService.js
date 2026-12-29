@@ -10,3 +10,6 @@ export const getRoutes = () => api.get('/routes')
 export const searchSchedules = (params) => api.get('/schedules', { params })
 
 export const getSchedule = (id) => api.get(`/schedules/${id}`)
+
+// Rincian semua kapal: kapasitas, rute, jam, dan lama perjalanan
+export const getArmada = () => api.get('/armada')

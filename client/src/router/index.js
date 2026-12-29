@@ -19,11 +19,28 @@ const router = createRouter({
   routes: [...auth, ...schedule, ...booking, ...payment, ...checkin, ...admin],
 })
 
+// Petugas hanya boleh membuka halaman tugasnya. Halaman booking, riwayat, dan tiket ikut boleh
+// karena dipakai saat melayani pembelian langsung di loket
+const halamanPetugas = [
+  'login',
+  'loket',
+  'scan-checkin',
+  'booking-passenger',
+  'booking-cargo',
+  'booking-history',
+  'ticket',
+]
+
 // Penjaga halaman: wajib login dan sesuai role
 router.beforeEach((to) => {
   const authStore = useAuthStore()
   if (to.meta.requiresAuth && !authStore.isLoggedIn)
     return { name: 'login', query: { lanjut: to.fullPath } } // setelah login kembali ke sini
+  if (authStore.isLoggedIn && authStore.role === 'PETUGAS' && !halamanPetugas.includes(to.name)) {
+    // Bayar online diganti bayar tunai untuk pesanan yang sama
+    const kode = to.name === 'payment' ? to.params.bookingCode : undefined
+    return { name: 'loket', query: { kode } }
+  }
   if (to.meta.roles && !to.meta.roles.includes(authStore.role)) return { name: 'search-schedule' }
 })
 

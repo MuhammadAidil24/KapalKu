@@ -7,6 +7,7 @@ router.get("/schedules", c.search);
 router.get("/schedules/:id", c.detail);
 router.get("/ports", c.port.list);
 router.get("/routes", c.route.list);
+router.get("/armada", c.armada);
 
 // Khusus admin
 const admin = [authenticate, authorize("ADMIN")];
